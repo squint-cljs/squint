@@ -2,6 +2,10 @@
 
 [Squint](https://github.com/squint-cljs/squint): Light-weight ClojureScript dialect
 
+## Unreleased
+
+- `squint check` runs TypeScript over compiled JavaScript and reports its diagnostics at `.cljs` locations through the source maps
+
 ## 0.16.218
 
 - `(interleave)` without args returns an empty instead of an infinite seq

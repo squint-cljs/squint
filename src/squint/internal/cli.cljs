@@ -3,6 +3,7 @@
    [squint.compiler :as cc]
    [squint.compiler.node :as compiler]
    [squint.internal.cli-common :as cli-common]
+   [squint.internal.node.check :as check]
    [squint.repl.node :as repl]))
 
 (def dialect
@@ -19,6 +20,7 @@
   [(cli-common/run-cmd dialect)
    (cli-common/compile-cmd dialect)
    (cli-common/watch-cmd dialect)
+   check/check-cmd
    {:cmds ["repl"]
     :doc "Start a REPL."
     :fn (fn [m] (cli-common/args-validate (assoc m :arg-count 0)) (repl/repl m))}

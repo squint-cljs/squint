@@ -513,6 +513,19 @@ See [examples/source-maps](examples/source-maps) for an example.
 To build a source map for JavaScript compiled in memory, see
 [doc/source-maps.md](doc/source-maps.md).
 
+## Type checking
+
+`squint check` runs the project's `tsc` over the compiled JavaScript, and uses the source maps to report each diagnostic at its `.cljs` location. The project's `tsconfig.json` sets `allowJs` and `checkJs` and includes the compiled files:
+
+```bash
+npx squint compile --source-map
+npx squint check
+```
+
+```
+src/app.cljs:5:1 - error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
+```
+
 ## Svelte
 
 A svelte pre-processor for squint can be found [here](https://github.com/jruz/svelte-preprocess-cljs).
