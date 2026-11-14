@@ -72,6 +72,24 @@ type Widen<T> = unknown extends T
 /** What a reducing function may return for an accumulator of type A. */
 type WidenStep<A> = Widen<Uninferred<A>> | Reduced<Widen<Uninferred<A>>>;
 
+/** A plain map held by an atom or volatile is open: a key added later reads as unknown. Other values are unchanged. */
+type OpenMap<T> = unknown extends T
+  ? T
+  : T extends readonly unknown[] | MapLike<unknown, unknown> | SetLike<unknown> | AnyFn
+    ? T
+    : T extends { [k: string]: unknown }
+      ? T & { [k: string]: unknown }
+      : T;
+
+/** The value an update function receives: any for a key the map type does not know (it reads as unknown), so typed functions such as (fnil inc 0) fit. */
+type UpdateArg<V> = unknown extends V ? any : V;
+
+/** The keys of T other than its index signatures. */
+type KnownKeyOf<T> = keyof { [P in keyof T as string extends P ? never : number extends P ? never : symbol extends P ? never : P]: 0 };
+
+/** Omit that keeps index signatures (Omit drops every known key of a type that has one). */
+type OmitKeys<T, K> = { [P in keyof T as P extends K ? never : P]: T[P] };
+
 /** Replaces undefined in V with the not-found value D, as `get` does. */
 type Defaulted<V, D> = undefined extends V ? Exclude<V, undefined> | D : V;
 
@@ -98,10 +116,10 @@ type Lookup<T, K, D = undefined> = unknown extends T
               ? E | D
               : [keyof T] extends [never]
                 ? any
-                : string extends keyof T
-                  ? Exclude<T[K & keyof T], undefined> | D
-                  : K extends keyof T
-                    ? Defaulted<T[K], D>
+                : K extends KnownKeyOf<T>
+                  ? Defaulted<T[K], D>
+                  : string extends keyof T
+                    ? Exclude<T[K & keyof T], undefined> | D
                     : string extends K
                       ? Exclude<T[keyof T], undefined> | D
                       : D;
@@ -148,11 +166,14 @@ type Assoc<T, K, V> = unknown extends T
 
 type AssocKey<T, K, V> = K extends string | number
   ? string extends K
-    ? { [k: string]: T[keyof T] | V }
+    ? AssocAnyKey<T, V>
     : number extends K
-      ? { [k: string]: T[keyof T] | V }
-      : Simplify<Omit<T, K | `${K}`> & { [P in K]: V }>
+      ? AssocAnyKey<T, V>
+      : Simplify<OmitKeys<T, K | `${K}`> & { [P in K]: V }>
   : any;
+
+/** assoc with a key that is not a literal: an open map stays as it is, other maps lose their known keys. */
+type AssocAnyKey<T, V> = unknown extends T[string & keyof T] ? T : { [k: string]: T[keyof T] | V };
 
 /** The result of (dissoc T ...K). */
 type Dissoc<T, K> = unknown extends T
@@ -163,7 +184,7 @@ type Dissoc<T, K> = unknown extends T
       ? T
       : string extends K
         ? Partial<T>
-        : Simplify<Omit<T, K & PropertyKey>>;
+        : Simplify<OmitKeys<T, K & PropertyKey>>;
 
 type GetIn<T, P, D> = unknown extends T
   ? any
@@ -193,10 +214,10 @@ type Spread<A, B> = unknown extends A
   : unknown extends B
     ? any
     : Simplify<
-        Omit<A, keyof B> &
+        OmitKeys<A, keyof B> &
           Pick<B, Exclude<keyof B, OptionalKeys<B>>> &
-          { [P in OptionalKeys<B> & keyof A]: A[P] | B[P] } &
-          Pick<B, Exclude<OptionalKeys<B>, keyof A>>
+          { [P in OptionalKeys<B> & KnownKeyOf<A>]: A[P] | B[P] } &
+          Pick<B, Exclude<OptionalKeys<B>, KnownKeyOf<A>>>
       >;
 
 /** Like Spread, for a B that may be nil (and then adds nothing). */
@@ -205,9 +226,9 @@ type MaybeSpread<A, B> = unknown extends A
   : unknown extends B
     ? any
     : Simplify<
-        Omit<A, keyof B> &
-          { [P in keyof B & keyof A]: A[P] | B[P] } &
-          { [P in Exclude<keyof B, keyof A>]?: B[P] }
+        OmitKeys<A, keyof B> &
+          { [P in keyof B & KnownKeyOf<A>]: A[P] | B[P] } &
+          { [P in Exclude<keyof B, KnownKeyOf<A>>]?: B[P] }
       >;
 
 /** Merges the map H into Acc: nil adds nothing, a map that may be nil adds optional keys. */
@@ -684,16 +705,16 @@ export function assoc_in<T, const P extends readonly unknown[], V>(m: T, path: P
 export function assoc_in_BANG_<T extends object>(m: T, path: readonly unknown[], v: unknown): T;
 
 export function update<T, const K>(m: T, k: K, f: IFnColl, ...args: unknown[]): Assoc<T, K, any>;
-export function update<T, const K, A extends unknown[], R>(m: T, k: K, f: (v: Lookup<T, K>, ...args: A) => R, ...args: A): Assoc<T, K, R>;
+export function update<T, const K, A extends unknown[], R>(m: T, k: K, f: (v: UpdateArg<Lookup<T, K>>, ...args: A) => R, ...args: A): Assoc<T, K, R>;
 export function update_in<T, const P extends readonly unknown[]>(m: T, path: P, f: IFnColl, ...args: unknown[]): AssocIn<T, P, any>;
 export function update_in<T, const P extends readonly unknown[], A extends unknown[], R>(
   m: T,
   path: P,
-  f: (v: GetIn<T, P, undefined>, ...args: A) => R,
+  f: (v: UpdateArg<GetIn<T, P, undefined>>, ...args: A) => R,
   ...args: A
 ): AssocIn<T, P, R>;
 /** Mutating update; returns m. */
-export function update_BANG_<T extends object, const K, A extends unknown[]>(m: T, k: K, f: (v: Lookup<T, K>, ...args: A) => unknown, ...args: A): T;
+export function update_BANG_<T extends object, const K, A extends unknown[]>(m: T, k: K, f: (v: UpdateArg<Lookup<T, K>>, ...args: A) => unknown, ...args: A): T;
 
 /** Returns undefined for a nil map. */
 export function dissoc<T extends object | Nil, const Ks extends unknown[]>(m: T, ...ks: Ks): Dissoc<T, Ks[number]>;
@@ -1138,7 +1159,7 @@ export function max_key<T>(k: ((x: T) => number) | IFnColl, x: T, ...more: T[]):
 // Atoms, volatiles, delays
 
 /** Options: "meta" and "validator" as alternating keys and values. */
-export function atom<T>(init: T, ...opts: unknown[]): Atom<Widen<T>>;
+export function atom<T>(init: T, ...opts: unknown[]): Atom<OpenMap<Widen<T>>>;
 export function deref<T>(ref: IDerefable<T>): T;
 export function deref(ref: object): any;
 export function reset_BANG_<T>(atm: Atom<T>, v: Uninferred<T>): T;
@@ -1155,7 +1176,7 @@ export function add_watch<R extends object>(ref: R, key: unknown, f: AnyFn): R;
 export function remove_watch<R extends object>(ref: R, key: unknown): R;
 export function get_validator<T>(atm: Atom<T>): ((v: T) => unknown) | null;
 export function set_validator_BANG_<T>(atm: Atom<T>, f: ((v: T) => unknown) | Nil): null;
-export function volatile_BANG_<T>(x: T): Volatile<Widen<T>>;
+export function volatile_BANG_<T>(x: T): Volatile<OpenMap<Widen<T>>>;
 export function vreset_BANG_<T>(vol: Volatile<T>, v: Uninferred<T>): T;
 /** Derefs a Delay; returns anything else unchanged. */
 export function force<T>(x: T): T extends Delay<infer V> ? V : T;

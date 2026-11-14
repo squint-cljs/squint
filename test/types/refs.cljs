@@ -21,5 +21,12 @@
     (swap! coll conj 1)
     (e/same ^"any[]" (e/type) @coll)))
 
+;; a key added later to a map in an atom reads as unknown
+(defn open-atom []
+  (let [state (atom {:count 0})]
+    (swap! state assoc :added 5)
+    (e/same ^number (e/type) (get @state :count))
+    (e/same ^"unknown" (e/type) (get @state :added))))
+
 (defn delays []
   (e/same ^string (e/type) @(delay "computed")))
