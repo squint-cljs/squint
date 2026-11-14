@@ -8,6 +8,7 @@
    [clojure.walk :as walk]
    [promesa.core :as p]
    [squint.compiler :as squint]
+   [squint.compiler.source-map :as sm]
    [squint.dce-test]
    [squint.destructure-test]
    [squint.edn-test]
@@ -5210,6 +5211,17 @@ new Foo();")
     (is (= 3 (.-version m)))
     (is (= ["m.cljs"] (vec (.-sources m))))
     (is (str/includes? (.-mappings m) ";"))))
+
+(deftest source-map-decode-test
+  (testing "decode-mappings inverts encode"
+    (let [segments [[0 0 0 0 0] [0 7 3 2 0] [2 40 2 3 1]]]
+      (is (= segments (sm/decode-mappings (.-mappings (js/JSON.parse (sm/encode segments {:sources ["a.cljs" "b.cljs"]}))))))))
+  (testing "a segment without a source position is left out"
+    (is (= [[0 4 0 1 0]] (sm/decode-mappings "A,IAAC"))))
+  (testing "segment-at finds the last segment at or before a column on the line"
+    (let [segments [[1 4 0 0 0] [3 0 1 0 0]]]
+      (is (= [1 4 0 0 0] (sm/segment-at segments 1 9)))
+      (is (nil? (sm/segment-at segments 2 0))))))
 
 (deftest emit-order-test
   (doseq [src ["(defn g [] (+ (f 1) #html [:div \"x\"]))"

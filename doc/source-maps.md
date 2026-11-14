@@ -55,6 +55,18 @@ JavaScript:
 ;;=> [[1 0 0 0]]
 ```
 
+## Decode
+
+Use `decode-mappings` to turn a v3 `mappings` string back into segments, each with its source index, and `segment-at` to find the last segment at or before a generated line and column:
+
+```clojure
+(sm/decode-mappings "AAAA;ACAA,IAEG")
+;;=> [[0 0 0 0 0] [1 0 0 0 1] [1 4 2 3 1]]
+
+(sm/segment-at (sm/decode-mappings "AAAA;ACAA,IAEG") 1 6)
+;;=> [1 4 2 3 1]
+```
+
 ## Bundle
 
 Concatenate compiled units into one file with one map:

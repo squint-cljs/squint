@@ -1,5 +1,5 @@
 (ns squint.compiler.source-map
-  "Source map v3 encoding."
+  "Source map v3 encoding and decoding."
   (:require [clojure.string :as str]))
 
 (def ^:private base64-chars
@@ -36,6 +36,51 @@
                                 (vlq (- sc prev-src-col))))
                  false)))
       (apply str out))))
+
+(def ^:private base64-values
+  (into {} (map-indexed (fn [i c] [c i])) base64-chars))
+
+(defn- vlq-values
+  "Returns the integers in base64 VLQ string s."
+  [s]
+  (loop [i 0 shift 0 acc 0 out []]
+    (if (< i (count s))
+      (let [c (nth s i)
+            digit (or (get base64-values c)
+                      (throw (ex-info (str "Invalid base64 VLQ character: " c) {:vlq s})))
+            acc (+ acc (bit-shift-left (bit-and digit 31) shift))]
+        (if (pos? (bit-and digit 32))
+          (recur (inc i) (+ shift 5) acc out)
+          (recur (inc i) 0 0 (conj out (if (odd? acc) (- (quot acc 2)) (quot acc 2))))))
+      out)))
+
+(defn decode-mappings
+  "Returns the segments [gen-line gen-col src-line src-col source-index],
+  0-based and sorted, of a source map v3 mappings string. Leaves out segments
+  without a source position."
+  [mappings]
+  (let [fields (for [[gl line] (map-indexed vector (str/split mappings #";"))
+                     segment (str/split line #",")
+                     :when (seq segment)]
+                 (into [gl] (vlq-values segment)))]
+    (first
+     (reduce (fn [[out prev-gl gc si sl sc] [gl dgc dsi dsl dsc]]
+               (let [gc (+ (if (= gl prev-gl) gc 0) dgc)]
+                 (if dsi
+                   (let [si (+ si dsi) sl (+ sl dsl) sc (+ sc dsc)]
+                     [(conj out [gl gc sl sc si]) gl gc si sl sc])
+                   [out gl gc si sl sc])))
+             [[] 0 0 0 0 0]
+             fields))))
+
+(defn segment-at
+  "Returns the segment of sorted segments that maps generated position line,
+  col (0-based): the last segment on line at or before col, or nil."
+  [segments line col]
+  (->> segments
+       (drop-while (fn [[gl]] (< gl line)))
+       (take-while (fn [[gl gc]] (and (= gl line) (<= gc col))))
+       last))
 
 (defn count-newlines
   "Returns the number of newlines in s."
