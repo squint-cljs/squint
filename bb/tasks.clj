@@ -295,6 +295,33 @@
       ;; (run-tests 'synthetic.ns) macro must compile to a string lookup
       (assert (str/includes? out "Testing synthetic.ns") out))))
 
+(def declared-libs
+  "The libraries in src/squint that ship a .d.ts file."
+  ["core" "string" "set" "walk" "math"])
+
+(defn check-declared-exports
+  "Fails when a library exports a value at runtime that its .d.ts file doesn't
+  declare. Writes a module per library that reads each runtime export through
+  the declarations, and type-checks the modules with tsc."
+  []
+  (let [dir (fs/file ".work" "declared-exports")]
+    (fs/delete-tree dir)
+    (fs/create-dirs dir)
+    (doseq [lib declared-libs]
+      (let [path (str "../../src/squint/" lib ".js")
+            names (-> (shell {:dir dir :out :string} "node" "--input-type=module" "-e"
+                             (str "import * as m from '" path "'; console.log(Object.keys(m).join('\\n'))"))
+                      :out
+                      str/split-lines)]
+        (spit (fs/file dir (str lib ".mts"))
+              (str "import * as m from '" path "';\n"
+                   (str/join (map #(str "m." % ";\n") names))))))
+    (spit (fs/file dir "tsconfig.json")
+          (json/generate-string {:compilerOptions {:strict true :noEmit true :module "nodenext"
+                                                   :target "es2022" :types []}
+                                 :include ["*.mts"]}))
+    (shell "npx tsc -p" (str dir))))
+
 (defn- check-compiled
   "Compiles the .cljs files in dir with the compile options opts, type-checks
   the output with the tsconfig.json in dir, and deletes the output."
@@ -308,9 +335,11 @@
           (fs/delete f))))))
 
 (defn test-types
-  "Type-checks the type tests in test/types, compiled with :jsdoc, and the
-  untyped code in test/types/untyped against the .d.ts declarations."
+  "Checks that the .d.ts declarations cover each library's runtime exports, and
+  type-checks the type tests in test/types, compiled with :jsdoc, and the
+  untyped code in test/types/untyped against the declarations."
   [_]
+  (check-declared-exports)
   (check-compiled "test/types" "--jsdoc")
   (check-compiled "test/types/untyped"))
 
