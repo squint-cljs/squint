@@ -26,7 +26,9 @@
 (defn firsts [^"number[]" xs ^"[string, boolean]" pair]
   (e/same ^"number | undefined" (e/type) (first xs))
   (e/same ^boolean (e/type) (second pair))
-  (e/same ^"number[] | null" (e/type) (next xs)))
+  (e/same ^"number[] | null" (e/type) (next xs))
+  ;; an index read omits nil, like TypeScript's indexed access
+  (e/same ^number (e/type) (get xs 0)))
 
 (defn building [^"number[]" xs ^"string[]" ys]
   (e/same ^"(string | number)[]" (e/type) (into xs ys))

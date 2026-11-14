@@ -94,7 +94,7 @@ type OmitKeys<T, K> = { [P in keyof T as P extends K ? never : P]: T[P] };
 type Defaulted<V, D> = undefined extends V ? Exclude<V, undefined> | D : V;
 
 type IndexLookup<T extends readonly unknown[], K, D> = number extends T['length']
-  ? T[number] | D
+  ? Defaulted<T[number], D> | PastEndDefault<D>
   : K extends keyof T
     ? Defaulted<T[K], D>
     : D;
@@ -107,7 +107,7 @@ type Lookup<T, K, D = undefined> = unknown extends T
     : T extends Nil
       ? D
       : T extends string
-        ? K extends number ? string | D : D
+        ? K extends number ? string | PastEndDefault<D> : D
         : T extends readonly unknown[]
           ? K extends number ? IndexLookup<T, K, D> : D
           : T extends { get(key: any): infer V }
@@ -370,18 +370,27 @@ type Next<T> = unknown extends T
         ? E[] | null
         : LazySeq<Item<T>> | null;
 
-/** The result of (nth T I): NilAs for a nil collection, OutOfBounds past the end (never: nth throws). */
-type Nth<T, I, NilAs, OutOfBounds> = unknown extends T
+/**
+ * The result of (nth T I): NilAs for a nil collection, PastEnd for a literal
+ * index past the end of a tuple, and MaybePastEnd added for any other index
+ * that may be out of range.
+ */
+type Nth<T, I, NilAs, PastEnd, MaybePastEnd> = unknown extends T
   ? any
   : T extends Nil
     ? NilAs
     : T extends readonly unknown[]
       ? number extends T['length']
-        ? T[number] | OutOfBounds
-        : I extends keyof T
-          ? T[I]
-          : T[number] | OutOfBounds
-      : Item<T> | OutOfBounds;
+        ? T[number] | MaybePastEnd
+        : number extends I
+          ? T[number] | MaybePastEnd
+          : `${I & number}` extends keyof T
+            ? T[I & keyof T]
+            : PastEnd
+      : Item<T> | MaybePastEnd;
+
+/** What an index read adds for a missing element: nothing for a nil not-found, like TypeScript's indexed access, else the not-found value. */
+type PastEndDefault<D> = [D] extends [Nil] ? never : D;
 
 /** The result of (empty T): an empty collection of the same kind, nil for a non-collection. */
 type Empty<T> = unknown extends T
@@ -683,7 +692,8 @@ export function satisfies_QMARK_(protocol: Protocol | symbol, x: unknown): boole
  * (get m k) and (get m k not-found). Returns not-found (undefined by default)
  * when the key is missing or its value is undefined. On a map type with a
  * closed set of keys, a literal key the type lacks is an error, as property
- * access would be.
+ * access would be. An array index with a nil or omitted not-found is typed as
+ * present, which is unsound like TypeScript's indexed access.
  */
 export function get<T, K, D = undefined>(coll: T, key: K & KeyCheck<T, K>, otherwise?: D): Lookup<T, K, D>;
 
@@ -894,9 +904,13 @@ export function next<T extends Seqable>(coll: T): Next<T>;
 export function nnext<T extends Seqable>(coll: T): Next<Next<T>>;
 export function nthnext<T extends Seqable>(coll: T, n: number): Seq<T> | Next<T>;
 export function nthrest<T extends Seqable>(coll: T, n: number): T | LazySeq<Item<T>>;
-/** Throws when idx is out of bounds and there is no not-found value. nil coll gives nil. */
-export function nth<T extends Seqable, I extends number>(coll: T, idx: I): Nth<T, I, null, never>;
-export function nth<T extends Seqable, I extends number, D>(coll: T, idx: I, notFound: D): Nth<T, I, D, D>;
+/**
+ * Throws when idx is out of bounds and there is no not-found value, and returns
+ * nil for a nil coll. With a nil not-found, as in vector destructuring, an
+ * index is typed as present, which is unsound like TypeScript's indexed access.
+ */
+export function nth<T extends Seqable, I extends number>(coll: T, idx: I): Nth<T, I, null, never, never>;
+export function nth<T extends Seqable, I extends number, D>(coll: T, idx: I, notFound: D): Nth<T, I, D, D, PastEndDefault<D>>;
 export function rand_nth<C extends Seqable>(coll: C): Item<C>;
 
 export function cons<X, C extends Seqable>(x: X, coll: C): Cons<X | Item<C>>;

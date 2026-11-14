@@ -15,3 +15,7 @@
 (defn pair [^"[number, string]" [a b]]
   (e/same ^number (e/type) a)
   (e/same ^string (e/type) b))
+
+;; an array's elements are not nilable, as in TypeScript's const [x, y] = point
+(defn point [^"number[]" [x y]]
+  (e/same ^number (e/type) x))
