@@ -2,7 +2,7 @@
 
 [Squint](https://github.com/squint-cljs/squint): Light-weight ClojureScript dialect
 
-## Unreleased
+## 0.16.215
 
 - [#1103](https://github.com/squint-cljs/squint/issues/1103): `compare` with `##NaN` returns 0 in both argument orders
 - [#1102](https://github.com/squint-cljs/squint/issues/1102): `take-nth` with a count of 0 or less returns an empty seq for an empty or `nil` coll
