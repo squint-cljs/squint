@@ -655,7 +655,8 @@
         (let [orig-sym expr
               munged-name (fn [expr] (munge* (name expr)))
               expr (if-let [sym-ns (some-> (namespace expr) munge)]
-                     (let [sn (symbol (name expr))]
+                     (let [sn (symbol (name expr))
+                           ns-sym (symbol sym-ns)]
                        (or (when (= (namespace expr) (str current))
                              (str (when (:repl env)
                                     (str "globalThis." (munge current) "."))
@@ -664,20 +665,20 @@
                                      (= "clojure.core" sym-ns)
                                      ;; a core ns binds no module, so an alias of
                                      ;; one resolves to the core var too
-                                     (implicit-core-ns? (symbol sym-ns))
+                                     (implicit-core-ns? ns-sym)
                                      (implicit-core-ns?
-                                      (get-in ns-state [current :ns-aliases (symbol sym-ns)])))
+                                      (get-in ns-state [current :ns-aliases ns-sym])))
                              (some-> (use-core-var! sn env) munge))
                            (when (= "js" sym-ns)
                              (munge** (name expr)))
-                           (when-let [resolved-ns (get (:aliases env) (symbol sym-ns))]
+                           (when-let [resolved-ns (get (:aliases env) ns-sym)]
                              (str (if (symbol? resolved-ns)
                                     (munge resolved-ns)
                                     sym-ns)
                                   "."
                                   (munged-name sn)))
                            (when-let [resolved-alias
-                                     (or (when (contains? aliases (symbol sym-ns))
+                                     (or (when (contains? aliases ns-sym)
                                            sym-ns)
                                          ;; also check alias-munged form for dotted namespaces
                                          ;; e.g. my.macros/foo -> my_DOT_macros
@@ -688,10 +689,10 @@
                              ;; (same name), the short alias would resolve to the
                              ;; local in JS; use the collision-proof full-ns alias
                              (let [ns-state @(:ns-state env)
-                                   full-ns (when (or (contains? (:var->ident env) (symbol sym-ns))
+                                   full-ns (when (or (contains? (:var->ident env) ns-sym)
                                                      (contains? (get-in ns-state [(:current ns-state) :refers])
-                                                                (symbol sym-ns)))
-                                             (get-in ns-state [(:current ns-state) :ns-aliases (symbol sym-ns)]))]
+                                                                ns-sym))
+                                             (get-in ns-state [(:current ns-state) :ns-aliases ns-sym]))]
                                (str
                                 (when (:repl env)
                                   (str "globalThis." (munge current) "."))
