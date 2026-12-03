@@ -688,7 +688,9 @@
                              ;; (same name), the short alias would resolve to the
                              ;; local in JS; use the collision-proof full-ns alias
                              (let [ns-state @(:ns-state env)
-                                   full-ns (when (contains? (:var->ident env) (symbol sym-ns))
+                                   full-ns (when (or (contains? (:var->ident env) (symbol sym-ns))
+                                                     (contains? (get-in ns-state [(:current ns-state) :refers])
+                                                                (symbol sym-ns)))
                                              (get-in ns-state [(:current ns-state) :ns-aliases (symbol sym-ns)]))]
                                (str
                                 (when (:repl env)
@@ -1086,6 +1088,10 @@
           [libname suffix] (str/split (if (string? libname) libname (str libname)) #"\$" 2)
           default? (= "default" suffix) ;; we only support a default suffix for now anyway
           as (when as (munge as))
+          ;; an alias named like a referred var resolves via the full-ns import
+          skip-alias-import? (and as (symbol? original-libname) (not (:repl env))
+                                  (contains? (:refer-names env) (alias-munge as))
+                                  (not= (alias-munge as) (alias-munge (str original-libname))))
           expr (str
                 (when (and as default?)
                   (if (:repl env)
@@ -1135,7 +1141,8 @@
                                            ""))))))
                 (when (and as (not default?))
                   (str
-                    (statement (cond
+                    (when-not skip-alias-import?
+                     (statement (cond
                                  ;; local cljs ns in the REPL: run the module for
                                  ;; side effects (populates globalThis.<ns>) and
                                  ;; bind the alias to that live ns object, so
@@ -1155,7 +1162,7 @@
                                          (if with (str ", " (emit {:with with} env)) ""))
                                  :else
                                  (format "import * as %s from '%s'%s" (alias-munge as) libname
-                                         (if with (str " with " (unwrap (emit with env))) ""))))
+                                         (if with (str " with " (unwrap (emit with env))) "")))))
                     ;; also bind the full ns name (for macro-expansion / full-name refs)
                     (when (and (symbol? original-libname)
                                (not= (str as) (alias-munge (str original-libname))))
@@ -1350,10 +1357,24 @@
   (str/join (map (fn [a] (str ns-obj "." a " = " a ";\n"))
                  (distinct aliases))))
 
+(defn- referred-names
+  "Returns the munged names the :refer and :rename options of libspecs bind."
+  [libspecs]
+  (into #{}
+        (mapcat (fn [libspec]
+                  (when (sequential? libspec)
+                    (let [[_ & {:keys [refer rename]}] libspec]
+                      (when (sequential? refer)
+                        (map #(str (munge (get rename % %))) refer))))))
+        libspecs))
+
 (defmethod emit-special 'ns [_type env [_ns name & clauses]]
   (let [mname (munge name)
         ensure-obj (ensure-global mname)
-        ns-obj (str "globalThis." mname)]
+        ns-obj (str "globalThis." mname)
+        env (assoc env :refer-names
+                   (referred-names (mapcat (fn [[k & exprs]] (when (= :require k) exprs))
+                                           clauses)))]
     (swap! (:ns-state env) assoc :current name)
     (str
      (when (:repl env)
