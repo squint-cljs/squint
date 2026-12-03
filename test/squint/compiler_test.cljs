@@ -592,6 +592,11 @@
     (is (str/includes? s "import { str }"))
     (is (str/includes? s "str(clojure_DOT_string.upper_case("))))
 
+(deftest exception-info-test
+  (is (true? (jsv! "(instance? ExceptionInfo (ex-info \"a\" {}))")))
+  (is (true? (jsv! "(instance? cljs.core/ExceptionInfo (ex-info \"a\" {}))")))
+  (is (false? (jsv! "(instance? ExceptionInfo (js/Error. \"a\"))"))))
+
 (deftest extend-via-metadata-test
   ;; a protocol declared :extend-via-metadata dispatches to an impl stored on the
   ;; receiver's metadata, keyed by the (syntax-quote-resolved) fully-qualified

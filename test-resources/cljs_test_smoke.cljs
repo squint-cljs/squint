@@ -15,6 +15,8 @@
   (is (thrown? js/Error (throw (js/Error. "boom"))))
   (is (thrown-with-msg? js/Error #"boom"
         (throw (js/Error. "boom!"))))
+  (is (thrown-with-msg? ExceptionInfo #"boom"
+        (throw (ex-info "boom!" {}))))
   (testing "are substitutes so is dispatches on thrown?"
     (are [x] (thrown? js/Error (throw x))
       (js/Error. "a")
