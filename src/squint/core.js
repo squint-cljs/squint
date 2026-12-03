@@ -3893,7 +3893,7 @@ export function regexp_QMARK_(coll) {
   return coll instanceof RegExp;
 }
 
-class ExceptionInfo extends Error {
+export class ExceptionInfo extends Error {
   constructor(message, data, cause) {
     super(message);
     this._data = data;

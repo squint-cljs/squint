@@ -1,6 +1,7 @@
 #{Atom
   Cons
   Delay
+  ExceptionInfo
   IAssociative
   IAssociative__assoc
   IAssociative__contains_key_QMARK_
