@@ -584,6 +584,14 @@
     (is (str/includes? s "clojure_DOT_string.upper_case"))
     (is (not (str/includes? s "(s.upper_case")))))
 
+(deftest refer-named-like-alias-test
+  (let [s (squint/compile-string "(ns app (:refer-clojure :exclude [str])
+                   (:require [clojure.string :as str] [my.util :refer [str]]))
+                 (str (str/upper-case \"a\"))")]
+    (is (not (str/includes? s "import * as str ")))
+    (is (str/includes? s "import { str }"))
+    (is (str/includes? s "str(clojure_DOT_string.upper_case("))))
+
 (deftest extend-via-metadata-test
   ;; a protocol declared :extend-via-metadata dispatches to an impl stored on the
   ;; receiver's metadata, keyed by the (syntax-quote-resolved) fully-qualified
