@@ -4,6 +4,7 @@
    #?(:cljs [goog.string :as gstring])
    #?(:cljs [goog.string.format])
    [clojure.string :as str]
+   [edamame.core :as e]
    [squint.compiler.js-ast :as ast]
    [squint.compiler.utils :as utils :refer [munge munge**]]
    [squint.defclass :as defclass]
@@ -1359,23 +1360,19 @@
                  (distinct aliases))))
 
 (defn- referred-names
-  "Returns the munged names the :refer and :rename options of libspecs bind."
-  [libspecs]
+  "Returns the munged names the :refer and :rename options of ns-form bind."
+  [ns-form]
   (into #{}
-        (mapcat (fn [libspec]
-                  (when (sequential? libspec)
-                    (let [[_ & {:keys [refer rename]}] libspec]
-                      (when (sequential? refer)
-                        (map #(str (munge (get rename % %))) refer))))))
-        libspecs))
+        (mapcat (fn [{:keys [refer rename]}]
+                  (when (sequential? refer)
+                    (map #(str (munge (get rename % %))) refer))))
+        (:requires (e/parse-ns-form ns-form))))
 
 (defmethod emit-special 'ns [_type env [_ns name & clauses]]
   (let [mname (munge name)
         ensure-obj (ensure-global mname)
         ns-obj (str "globalThis." mname)
-        env (assoc env :refer-names
-                   (referred-names (mapcat (fn [[k & exprs]] (when (= :require k) exprs))
-                                           clauses)))]
+        env (assoc env :refer-names (referred-names (list* 'ns name clauses)))]
     (swap! (:ns-state env) assoc :current name)
     (str
      (when (:repl env)
