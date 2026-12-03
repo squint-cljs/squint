@@ -2,7 +2,7 @@
 
 [Squint](https://github.com/squint-cljs/squint): Light-weight ClojureScript dialect
 
-## Unreleased
+## 0.16.216
 
 - [#1109](https://github.com/squint-cljs/squint/issues/1109): a required `.cljc` file with a `defmacro` only inside `#?(:clj ...)` is no longer loaded into SCI
 - [#1110](https://github.com/squint-cljs/squint/issues/1110): fix `(:require [clojure.string :as str] [foo :refer [str]])` emitting two JavaScript bindings named `str`
