@@ -256,7 +256,8 @@
       (assert (str/includes? output "proto-extend-type: circle 3"))
       (assert (str/includes? output "proto-reify: reified"))
       (assert (str/includes? output "data-reader: point 1 2"))
-      (assert (str/includes? output "data-reader-override: inst 2026")))
+      (assert (str/includes? output "data-reader-override: inst 2026"))
+      (assert (str/includes? output "clj-only-macros: hello")))
     (assert (not (str/includes? (slurp "test-project/lib/macros_self.mjs") "G__")))
     ;; a defmacro is compile-time only: no runtime var, no export, and a :refer
     ;; of it emits no runtime import (main.mjs above would fail to run otherwise)

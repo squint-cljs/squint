@@ -7,6 +7,7 @@
             [other-ns]
             [proto-lib :as proto :refer [IDescribe describe]]
             [macros-self :as ms]
+            [clj-only-macros :as com]
             [my-other-src :as src]
             [greetlib.core :as greet]
             ["fs" :as fs]
@@ -67,3 +68,4 @@
 
 (println "data-reader:" #test/point [1 2])
 (println "data-reader-override:" #inst "2026")
+(println (com/hello))

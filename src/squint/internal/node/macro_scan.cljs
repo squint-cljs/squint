@@ -47,14 +47,23 @@
           (swap! macro-state assoc path {:mtime cur-mtime :sha cur-sha})
           (not= cur-sha sha))))))
 
+(defn- top-level-defmacro? [dialect src]
+  (try
+    (some (fn [form] (and (seq? form) (= 'defmacro (first form))))
+          (e/parse-string-all src (assoc (:parse-opts dialect) :auto-resolve-ns true)))
+    (catch :default _ true)))
+
 (defn- cljc-with-macros?
-  "Check if a require clause refers to a .cljc file that contains defmacro."
+  "Returns true if libspec names a .cljc file with a top-level defmacro after
+  reader conditionals."
   [dialect libspec]
   (let [libname (if (symbol? libspec) libspec (first libspec))]
     (when (symbol? libname)
       (when-let [path (resolve-file dialect libname)]
         (and (str/ends-with? path ".cljc")
-             (str/includes? (slurp path) "defmacro"))))))
+             (let [src (slurp path)]
+               (and (str/includes? src "defmacro")
+                    (top-level-defmacro? dialect src))))))))
 
 ;;;; Compile-time extraction (opt-in, additive to the loading above)
 ;;
