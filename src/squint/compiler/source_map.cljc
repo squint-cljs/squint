@@ -75,11 +75,11 @@
 
 (defn segment-at
   "Returns the segment of sorted segments that maps generated position line,
-  col (0-based): the last segment on line at or before col, or nil."
+  col (0-based): the last segment at or before it, on line or an earlier
+  line, or nil."
   [segments line col]
   (->> segments
-       (drop-while (fn [[gl]] (< gl line)))
-       (take-while (fn [[gl gc]] (and (= gl line) (<= gc col))))
+       (take-while (fn [[gl gc]] (or (< gl line) (and (= gl line) (<= gc col)))))
        last))
 
 (defn count-newlines

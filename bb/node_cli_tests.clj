@@ -230,7 +230,9 @@
             (str "(ns app)\n"
                  "(js* \"/** @param {number} x */\")\n"
                  "(defn inc2 [x]\n  (+ x 2))\n"
-                 "(inc2 \"foo\")\n"))
+                 "(inc2 \"foo\")\n"
+                 "(js* \"/** @returns {number} */\")\n"
+                 "(defn label []\n  \"s\")\n"))
   ;; JS without a source map: its diagnostics pass through unchanged
   (spit-src "out/plain.mjs" "/** @type {number} */\nexport const n = \"s\";\n")
   (spit-src "tsconfig.json"
@@ -245,6 +247,8 @@
     (t/testing "a diagnostic in compiled JS names the .cljs line of the form"
       (is (str/includes? out (str "src/app.cljs:5:1 - error TS2345: Argument of type 'string'"
                                   " is not assignable to parameter of type 'number'."))))
+    (t/testing "an error about a returned literal names the line of its defn"
+      (is (str/includes? out "src/app.cljs:7:1 - error TS2322: Type 'string' is not assignable to type 'number'.")))
     (t/testing "a diagnostic in a file without a source map is unchanged"
       (is (re-find #"(?m)^out/plain\.mjs\(2,14\): error TS2322: " out))))
   (t/testing "--project and arguments after -- go to tsc"

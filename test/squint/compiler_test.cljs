@@ -5218,10 +5218,11 @@ new Foo();")
       (is (= segments (sm/decode-mappings (.-mappings (js/JSON.parse (sm/encode segments {:sources ["a.cljs" "b.cljs"]}))))))))
   (testing "a segment without a source position is left out"
     (is (= [[0 4 0 1 0]] (sm/decode-mappings "A,IAAC"))))
-  (testing "segment-at finds the last segment at or before a column on the line"
+  (testing "segment-at finds the last segment at or before a position, on its line or an earlier one"
     (let [segments [[1 4 0 0 0] [3 0 1 0 0]]]
       (is (= [1 4 0 0 0] (sm/segment-at segments 1 9)))
-      (is (nil? (sm/segment-at segments 2 0))))))
+      (is (= [1 4 0 0 0] (sm/segment-at segments 2 0)))
+      (is (nil? (sm/segment-at segments 0 5))))))
 
 (deftest emit-order-test
   (doseq [src ["(defn g [] (+ (f 1) #html [:div \"x\"]))"
