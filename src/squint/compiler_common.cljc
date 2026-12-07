@@ -698,7 +698,9 @@
                                 (when (:repl env)
                                   (str "globalThis." (munge current) "."))
                                 (if full-ns (alias-munge (str full-ns)) (alias-munge resolved-alias)) "."
-                                (munged-name sn))))
+                                (if (contains? (get-in ns-state [(:current ns-state) :js-aliases]) ns-sym)
+                                  (munge** (name sn))
+                                  (munged-name sn)))))
                            (let [ns (namespace expr)
                                  munged (munge ns)
                                  nm (name expr)
@@ -1264,6 +1266,11 @@
                      the-alias
                      (update-in [current :aliases] (fn [aliases]
                                                      ((fnil assoc {}) aliases the-alias libname)))
+                     the-alias
+                     (update-in [current :js-aliases] (if (symbol? original-libname)
+                                                        (fnil disj #{})
+                                                        (fnil conj #{}))
+                                the-alias)
                      (symbol? original-libname)
                      (update-in [current :aliases] (fn [aliases]
                                                      ((fnil assoc {}) aliases
@@ -1284,7 +1291,9 @@
   (swap! (:ns-state env)
          (fn [ns-state]
            (let [current (:current ns-state)]
-             (update-in ns-state [current :aliases] (fnil assoc {}) as (alias-munge (str as)))))))
+             (-> ns-state
+                 (update-in [current :aliases] (fnil assoc {}) as (alias-munge (str as)))
+                 (update-in [current :js-aliases] (fnil conj #{}) as))))))
 
 (defn process-require-global-clause [env libspec]
   ;; :require-global [maplibregl.Map :as Map] binds a global (loaded via a script

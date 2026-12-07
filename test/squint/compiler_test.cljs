@@ -3378,6 +3378,17 @@ globalThis.foo.fs = fs;")))))
       (is (str/includes? s "foo_DOT_bar"))
       (is (not (str/includes? s "foo.bar"))))))
 
+(deftest js-alias-reserved-member-test
+  (doseq [repl [false true]]
+    (let [s (squint/compile-string "(ns foo (:require [\"cytoscape\" :as cy] [\"highcharts$default\" :as hc] [my.other :as o])
+  (:require-global [maplibregl.Map :as Map]))
+(cy/default 1) (cy/class 2) (hc/new 3) (o/class 4) (Map/default 5)" {:repl repl})]
+      (is (str/includes? s "cy.default(1)"))
+      (is (str/includes? s "cy.class(2)"))
+      (is (str/includes? s "hc.new(3)"))
+      (is (str/includes? s "o.class$(4)"))
+      (is (str/includes? s "Map.default(5)")))))
+
 ;;; end ns / require related tests
 
 (deftest letfn-test
