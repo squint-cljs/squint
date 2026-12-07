@@ -2,6 +2,10 @@
 
 [Squint](https://github.com/squint-cljs/squint): Light-weight ClojureScript dialect
 
+## Unreleased
+
+- Fix a JS reserved word after the alias of a string require or `:require-global` getting a `$` suffix: `cy/default` with `["cytoscape" :as cy]` emits `cy.default`
+
 ## 0.16.216
 
 - [#1109](https://github.com/squint-cljs/squint/issues/1109): a required `.cljc` file with a `defmacro` only inside `#?(:clj ...)` is no longer loaded into SCI
