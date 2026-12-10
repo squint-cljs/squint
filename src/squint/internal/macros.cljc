@@ -802,8 +802,8 @@
     (if (= 'object tag)
       (if-not (symbol? x*)
         (let [obj-sym (with-meta (gensym)
-                        ;; an inferred tag, not a type for JSDoc
-                        {:tag tag :squint.compiler/jsdoc-type nil})
+                        ;; the tag is inferred: JSDoc types the param any
+                        {:tag tag :squint.compiler/jsdoc-type "any"})
               [params args kvs] (lift-args xs)]
           (with-meta `(^:=> (fn [~obj-sym ~@params]
                               (assoc! ~obj-sym ~@kvs)) ~x ~@args)
@@ -860,8 +860,8 @@
                `(cljs.core/aget ~x ~b)
                not-found)
          (let [obj-sym (with-meta (gensym)
-                         ;; an inferred tag, not a type for JSDoc
-                         {:tag tag :squint.compiler/jsdoc-type nil})
+                         ;; the tag is inferred: JSDoc types the param any
+                         {:tag tag :squint.compiler/jsdoc-type "any"})
                key-sym (gensym)
                [params args [not-found]] (lift-args [not-found])]
            `(^:=> (fn [~obj-sym ~key-sym ~@params]

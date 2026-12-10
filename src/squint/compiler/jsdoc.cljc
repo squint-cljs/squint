@@ -41,10 +41,11 @@
 
 (defn fn-comment
   "Returns the comment that goes before a function expression, or nil if it
-  would be empty. template is a sequence of type parameter names, and returns
-  is the return type."
-  [{:keys [template returns]}]
+  would be empty. this is the type of this, template is a sequence of type
+  parameter names, and returns is the return type."
+  [{:keys [this template returns]}]
   (let [tags (cond-> []
+               this (conj (str "@this {" this "}"))
                (seq template) (conj (str "@template " (str/join ", " template)))
                returns (conj (str "@returns {" returns "}")))]
     (when (seq tags)

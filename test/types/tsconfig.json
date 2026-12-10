@@ -1,8 +1,6 @@
 {
   "compilerOptions": {
     "strict": true,
-    "noImplicitAny": false,
-    "noImplicitThis": false,
     "allowJs": true,
     "checkJs": true,
     "noEmit": true,

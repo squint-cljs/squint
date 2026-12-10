@@ -11,6 +11,9 @@
   ([^number a] a)
   ([^number a ^number b] (+ a b)))
 
+;; the facade of a variadic fn type-checks under strict
+(defn sum [^number x & ^"number[]" xs] x)
+
 (defn functions []
   (js* "// @ts-expect-error: parse takes a string")
   (parse 1)

@@ -1612,7 +1612,8 @@
   in opts."
   [name signature opts]
   (jsdoc/fn-comment
-   {:template (or (:template (meta name)) (:squint.internal.fn/template opts))
+   {:this (:squint.compiler/jsdoc-this opts)
+    :template (or (:template (meta name)) (:squint.internal.fn/template opts))
     :returns (jsdoc/tag->type (or (:tag (meta signature))
                                   (:tag (meta name))
                                   (when (:squint.internal.fn/def opts)

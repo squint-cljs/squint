@@ -5231,6 +5231,10 @@ new Foo();")
                      "var sum = /** @type {(x: number, ...xs: number[]) => number} */ (/* @__PURE__ */ (() => {"))
   (is (= 2 (jsv! "(defn f [& ^\"any[]\" {:keys [a]}] a) (f :a 2)" {:jsdoc true}))))
 
+(deftest jsdoc-wrappers-test
+  (is (re-find #"\(\(/\*\* @type \{any\} \*/ G__\d+\)=>" (jsdoc! "(def m (assoc {:a (f)} :a 2))")))
+  (is (re-find #"\(\(/\*\* @type \{any\} \*/ G__\d+, G__\d+\)=>" (jsdoc! "(defn f [k] (get {:a 1} k 0))"))))
+
 (deftest source-map-decode-test
   (testing "decode-mappings inverts encode"
     (let [segments [[0 0 0 0 0] [0 7 3 2 0] [2 40 2 3 1]]]

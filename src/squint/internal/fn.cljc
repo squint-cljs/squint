@@ -73,6 +73,22 @@
          "(/* @__PURE__ */ ~{})")
     "/* @__PURE__ */ ~{}"))
 
+;; under :jsdoc the facade's this and args are any, as the type of the fn is cast from outside
+(def ^:private facade-fn-meta {:squint.compiler/jsdoc-this "any"})
+
+(defn- facade-param [sym]
+  (with-meta sym {:squint.compiler/jsdoc-type "any"}))
+
+(defn- facade-rest-param [sym]
+  (with-meta (symbol (str "..." sym)) {:squint.compiler/jsdoc-type "any[]"}))
+
+(defn- stash-variadic
+  "Returns the form that stashes the variadic impl under the
+  squint$lang$variadic property of the facade f, for apply."
+  [jsdoc? f impl]
+  `(cljs.core/unchecked-set ~(if jsdoc? `(cljs.core/js* "/** @type {any} */ (~{})" ~f) f)
+                            "squint$lang$variadic" ~impl))
+
 (defn- multi-arity-fn [name meta fdecl jsdoc?]
   ;; native arity dispatch: each arity gets its own impl fn (which does its own
   ;; param destructuring); the facade switches on args.length and passes RAW
@@ -135,13 +151,15 @@
                                            methods))
        (let [~(vary-meta name assoc :mutable true) nil
              ~@impl-binds]
-         (set! ~name (fn [~(symbol (str "..." args-sym))]
-                       (cljs.core/this-as ~this-sym
-                         (case (.-length ~args-sym)
-                           ~@fixed-cases
-                           ~default-case))))
+         (set! ~name ~(with-meta
+                        `(fn [~(facade-rest-param args-sym)]
+                           (cljs.core/this-as ~this-sym
+                             (case (.-length ~args-sym)
+                               ~@fixed-cases
+                               ~default-case)))
+                        facade-fn-meta))
          ~@(when variadic
-             [`(cljs.core/unchecked-set ~name "squint$lang$variadic" ~(:impl-sym variadic))])
+             [(stash-variadic jsdoc? name (:impl-sym variadic))])
          ~name))))
 
 (defn- variadic-fn? [fdecl]
@@ -162,7 +180,7 @@
         ;; the facade takes plain params and passes them through; impl does any
         ;; destructuring. Splicing the fixed params (which may be destructuring
         ;; forms) into the impl CALL would emit them as literals, not values.
-        fixed-syms (mapv (fn [_] (gensym "arg")) fixed)
+        fixed-syms (mapv (fn [_] (facade-param (gensym "arg"))) fixed)
         rest-sym (gensym "rest")
         impl (gensym "impl")
         fmeta (cond-> {:async async :gen gen}
@@ -178,11 +196,13 @@
                                        returns (with-meta {:tag returns}))
                                    ~@body)
                       fmeta)
-             ~name (fn [~@fixed-syms ~(symbol (str "..." rest-sym))]
-                     (cljs.core/this-as self#
-                       (.call ~impl self# ~@fixed-syms
-                              (if (zero? (.-length ~rest-sym)) nil ~rest-sym))))]
-         (cljs.core/unchecked-set ~name "squint$lang$variadic" ~impl)
+             ~name ~(with-meta
+                      `(fn [~@fixed-syms ~(facade-rest-param rest-sym)]
+                         (cljs.core/this-as self#
+                           (.call ~impl self# ~@fixed-syms
+                                  (if (zero? (.-length ~rest-sym)) nil ~rest-sym))))
+                      facade-fn-meta)]
+         ~(stash-variadic jsdoc? name impl)
          ~name))))
 
 (defn core-fn
