@@ -72,17 +72,27 @@
 
 (defn check
   "Runs tsc with --noEmit --pretty false, -p project if given, and extra-args.
-  Prints its output with diagnostics mapped to their sources, and sets the exit
-  code to tsc's."
+  Prints its output with diagnostics mapped to their sources, and a hint on
+  stderr when a diagnostic's JS file has no source map, and sets the exit code
+  to tsc's."
   [{:keys [project]} extra-args]
   (let [cwd (js/process.cwd)]
     (if-let [tsc (resolve-tsc cwd)]
-      (let [source-map (memoize read-source-map)
+      (let [found-js-file-without-map (atom false)
+            source-map (memoize (fn [file]
+                                  (let [decoded-map (read-source-map file)]
+                                    (when (and (nil? decoded-map)
+                                               (contains? #{".js" ".mjs" ".cjs" ".jsx"} (path/extname file)))
+                                      (reset! found-js-file-without-map true))
+                                    decoded-map)))
             args (concat ["--noEmit" "--pretty" "false"]
                          (when project ["-p" project])
                          extra-args)]
         (-> (run-tsc tsc args #(println (map-diagnostic-line source-map cwd %)))
-            (.then (fn [code] (set! (.-exitCode js/process) code)))
+            (.then (fn [code]
+                     (when @found-js-file-without-map
+                       (js/console.error "Diagnostics in JS files without a source map keep their JS positions. If squint compiled those files, compile them with --source-map to report .cljs positions."))
+                     (set! (.-exitCode js/process) code)))
             (.catch cli-common/exit-on-error)))
       (cli-common/err-exit! (str "Cannot find TypeScript from " cwd
                                  ". Install it with: npm install --save-dev typescript")))))

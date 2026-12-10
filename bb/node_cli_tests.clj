@@ -233,7 +233,7 @@
                  "(inc2 \"foo\")\n"
                  "(js* \"/** @returns {number} */\")\n"
                  "(defn label []\n  \"s\")\n"))
-  ;; JS without a source map: its diagnostics pass through unchanged
+  ;; JS without a source map: its diagnostics pass through unchanged, with a hint on stderr
   (spit-src "out/plain.mjs" "/** @type {number} */\nexport const n = \"s\";\n")
   (spit-src "tsconfig.json"
             (json/generate-string {:compilerOptions {:allowJs true :checkJs true :noEmit true
@@ -241,7 +241,7 @@
                                    :include ["out/**/*.mjs"]}))
   ;; without the squint-cljs import tsc would also check this checkout's core.js
   (is (zero? (:exit (squint "compile" "--source-map" "--elide-imports" "--output-dir" "out" "src/app.cljs"))))
-  (let [{:keys [exit out]} (squint "check")]
+  (let [{:keys [exit out err]} (squint "check")]
     (t/testing "exits with tsc's exit code"
       (is (= 2 exit)))
     (t/testing "a diagnostic in compiled JS names the .cljs line of the form"
@@ -249,8 +249,9 @@
                                   " is not assignable to parameter of type 'number'."))))
     (t/testing "an error about a returned literal names the line of its defn"
       (is (str/includes? out "src/app.cljs:7:1 - error TS2322: Type 'string' is not assignable to type 'number'.")))
-    (t/testing "a diagnostic in a file without a source map is unchanged"
-      (is (re-find #"(?m)^out/plain\.mjs\(2,14\): error TS2322: " out))))
+    (t/testing "a diagnostic in a file without a source map is unchanged, with a hint on stderr"
+      (is (re-find #"(?m)^out/plain\.mjs\(2,14\): error TS2322: " out))
+      (is (not (str/blank? err)))))
   (t/testing "--project and arguments after -- go to tsc"
     (let [{:keys [exit out]} (squint "check" "--project" "tsconfig.json" "--" "--checkJs" "false")]
       (is (zero? exit))
