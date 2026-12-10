@@ -5240,7 +5240,7 @@ new Foo();")
   (is (re-find #"const /\*\* @type \{number\} \*/ a_\d+ = " (jsdoc! "(defn f [m] (let [{:keys [^number a]} m] a))"))))
 
 (deftest jsdoc-def-test
-  (is (str/includes? (jsdoc! "(def ^\"string[]\" names [])") "var /** @type {string[]} */ names = [];")))
+  (is (str/includes? (jsdoc! "(def ^\"(x: number) => number\" f (fn [x] x))") "var /** @type {(x: number) => number} */ f = ")))
 
 (deftest source-map-decode-test
   (testing "decode-mappings inverts encode"

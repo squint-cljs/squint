@@ -951,11 +951,6 @@
   (let [munged (str (munge* name))]
     (get-in @(:ns-state env) [(current-ns env) :var-renames munged] munged)))
 
-(defn fn-form?
-  "True if form is a fn or fn* form."
-  [form]
-  (and (seq? form) (symbol? (first form)) (contains? #{"fn" "fn*"} (name (first form)))))
-
 (defn emit-var [[name ?doc ?expr :as expr] _skip-var? env]
   (let [expr (if (= 3 (count expr))
                ?expr ?doc)
@@ -968,8 +963,8 @@
         init (if (dynamic-name? name)
                (ast/raw "({val: " init "})")
                init)
-        ;; on a def of a fn, such as a defn, the tag is the return type
-        t (when (and (:jsdoc env) (not (fn-form? expr)))
+        ;; a defn's tag is the return type of its fn, not the var's type
+        t (when (and (:jsdoc env) (not (:squint.internal.fn/def (meta expr))))
             (cond->> (jsdoc/binding-type (meta name))
               (dynamic-name? name) (jsdoc/box-type)))]
     (ast/raw
