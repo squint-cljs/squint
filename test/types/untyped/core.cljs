@@ -31,3 +31,17 @@
 
 (defn evens [xs]
   (->> xs (filter even?) (map inc) (into [])))
+
+(defn extra [] (inc (:extra @state)))
+
+(defn pick [] (select-keys {:a 1 :b 2} [:a :z]))
+
+(defn pair [] (let [{:keys [a b]} {:a 1}] [a b]))
+
+(defn head [] (inc (first [1 2 3])))
+
+(defn second-item [] ((partial nth [:a :b :c]) 1))
+
+(defn sort-tags [post] (update post :tags sort))
+
+(defn port [] (inc (reduce get {:db {:port 5432}} [:db :port])))

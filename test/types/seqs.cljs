@@ -24,7 +24,7 @@
   (reduce (fn [acc x] (str acc x)) 0 xs))
 
 (defn firsts [^"number[]" xs ^"[string, boolean]" pair]
-  (e/same ^"number | undefined" (e/type) (first xs))
+  (e/same ^number (e/type) (first xs))
   (e/same ^boolean (e/type) (second pair))
   (e/same ^"number[] | null" (e/type) (next xs))
   ;; an index read omits nil, like TypeScript's indexed access

@@ -10,7 +10,7 @@
   ;; a key held in a variable may be any key
   (e/same ^"string | number | {city: string, zip?: string} | undefined" (e/type) (get m k))
   (js* "// @ts-expect-error: Profile has no email")
-  (get m :email))
+  (req! m :email))
 
 ;; a lookup without a not-found keeps nil where a type is expected
 (defn ^string returned-lookup [^t/Profile m]

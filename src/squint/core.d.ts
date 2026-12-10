@@ -1,7 +1,9 @@
 // Types for squint's core library. Maps are objects (or a js/Map), vectors are
 // arrays, sets are js/Set, keywords are strings and nil is null or undefined.
 // The types follow what core.js does with nil and missing values, and use
-// `any` where a precise type would be wrong.
+// `any` where a precise type would be wrong. tsc types an overloaded function
+// passed as a value by its last overload, so the arity most often passed that
+// way comes last.
 
 // ---------------------------------------------------------------------------
 // Type helpers (not exported)
@@ -72,16 +74,16 @@ type Widen<T> = unknown extends T
 /** What a reducing function may return for an accumulator of type A. */
 type WidenStep<A> = Widen<Uninferred<A>> | Reduced<Widen<Uninferred<A>>>;
 
-/** A plain map held by an atom or volatile is open: a key added later reads as unknown. Other values are unchanged. */
+/** A plain map held by an atom or volatile is open: a key added later reads as any. Other values are unchanged. */
 type OpenMap<T> = unknown extends T
   ? T
   : T extends readonly unknown[] | MapLike<unknown, unknown> | SetLike<unknown> | AnyFn
     ? T
     : T extends { [k: string]: unknown }
-      ? T & { [k: string]: unknown }
+      ? T & { [k: string]: any }
       : T;
 
-/** The value an update function receives: any for a key the map type does not know (it reads as unknown), so typed functions such as (fnil inc 0) fit. */
+/** The value an update function receives: any for a value typed unknown, so typed functions such as (fnil inc 0) fit. */
 type UpdateArg<V> = unknown extends V ? any : V;
 
 /** The keys of T other than its index signatures. */
@@ -135,7 +137,8 @@ type ClosedKeys<T> = unknown extends T
 
 /**
  * Rejects a literal key that a map type with closed keys does not have, like
- * property access does. A non-literal key (a string variable) is allowed.
+ * property access does. A non-literal key (a string variable) is allowed. req!
+ * applies it, and so does :keys! destructuring, which calls req!.
  */
 type KeyCheck<T, K> = [ClosedKeys<NonNullable<T>>] extends [never]
   ? unknown
@@ -145,7 +148,7 @@ type KeyCheck<T, K> = [ClosedKeys<NonNullable<T>>] extends [never]
       ? unknown
       : number extends K
         ? unknown
-        : { keyNotInMapType: ClosedKeys<NonNullable<T>> };
+        : { "is not a key of the map, whose keys are": ClosedKeys<NonNullable<T>> };
 
 /** The result of (assoc T K V). assoc on a string, number or boolean throws. */
 type Assoc<T, K, V> = unknown extends T
@@ -322,7 +325,9 @@ type First<T> = unknown extends T
     ? undefined
     : T extends readonly [infer H, ...unknown[]]
       ? H
-      : Item<T> | undefined;
+      : T extends readonly unknown[]
+        ? T[number]
+        : Item<T> | undefined;
 
 type Second<T> = unknown extends T
   ? any
@@ -371,23 +376,24 @@ type Next<T> = unknown extends T
         : LazySeq<Item<T>> | null;
 
 /**
- * The result of (nth T I): NilAs for a nil collection, PastEnd for a literal
- * index past the end of a tuple, and MaybePastEnd added for any other index
- * that may be out of range.
+ * The result of (nth T I D), where D is the not-found value and never means
+ * there is none. A nil collection gives D, or nil when there is none, a literal
+ * index past the end of a tuple gives D, and any other index that may be out
+ * of range adds PastEndDefault<D>.
  */
-type Nth<T, I, NilAs, PastEnd, MaybePastEnd> = unknown extends T
+type Nth<T, I, D> = unknown extends T
   ? any
   : T extends Nil
-    ? NilAs
+    ? [D] extends [never] ? null : D
     : T extends readonly unknown[]
       ? number extends T['length']
-        ? T[number] | MaybePastEnd
+        ? T[number] | PastEndDefault<D>
         : number extends I
-          ? T[number] | MaybePastEnd
+          ? T[number] | PastEndDefault<D>
           : `${I & number}` extends keyof T
             ? T[I & keyof T]
-            : PastEnd
-      : Item<T> | MaybePastEnd;
+            : D
+      : Item<T> | PastEndDefault<D>;
 
 /** What an index read adds for a missing element: nothing for a nil not-found, like TypeScript's indexed access, else the not-found value. */
 type PastEndDefault<D> = [D] extends [Nil] ? never : D;
@@ -690,12 +696,11 @@ export function satisfies_QMARK_(protocol: Protocol | symbol, x: unknown): boole
 
 /**
  * (get m k) and (get m k not-found). Returns not-found (undefined by default)
- * when the key is missing or its value is undefined. On a map type with a
- * closed set of keys, a literal key the type lacks is an error, as property
- * access would be. An array index with a nil or omitted not-found is typed as
- * present, which is unsound like TypeScript's indexed access.
+ * when the key is missing or its value is undefined, so a key the map's type
+ * lacks reads as the not-found. An array index with a nil or omitted not-found
+ * is typed as present, which is unsound like TypeScript's indexed access.
  */
-export function get<T, K, D = undefined>(coll: T, key: K & KeyCheck<T, K>, otherwise?: D): Lookup<T, K, Uninferred<D>>;
+export function get<T, const K, D = undefined>(coll: T, key: K, otherwise?: D): Lookup<T, K, Uninferred<D>>;
 
 /** Like (get m k), but throws when the key is missing. */
 export function req_BANG_<T, const K>(m: T, k: K & KeyCheck<T, K>): Exclude<Lookup<T, K>, undefined>;
@@ -736,9 +741,9 @@ export function merge<Ms extends unknown[]>(...maps: Ms): Merge<Ms>;
 export function merge_with<V>(f: (a: V, b: V) => V, ...maps: ({ [k: string]: V } | Nil)[]): { [k: string]: V } | null;
 export function merge_with(f: AnyFn, ...maps: unknown[]): any;
 
-/** Keys whose value is undefined are left out. */
+/** Keys whose value is undefined are left out, and so is a key the map's type lacks. */
 export function select_keys<K, V>(m: MapLike<K, V>, ks: Iterable<K> | Nil): Map<K, V>;
-export function select_keys<T, const Ks extends readonly unknown[]>(m: T, ks: Ks & KeyCheck<T, Ks[number]>): SelectKeys<T, Ks[number]>;
+export function select_keys<T, const Ks extends readonly unknown[]>(m: T, ks: Ks): SelectKeys<T, Ks[number]>;
 
 type SelectKeys<T, K> = unknown extends T
   ? { [k: string]: any }
@@ -852,9 +857,9 @@ export function sorted_set_by<T>(cmp: (a: T, b: T) => number | boolean, ...xs: T
 export function subseq<T>(sc: Iterable<T>, test: AnyFn, key: unknown): T[];
 export function subseq<T>(sc: Iterable<T>, startTest: AnyFn, startKey: unknown, endTest: AnyFn, endKey: unknown): T[];
 
-/** A list peeks at its front, a vector at its end. */
+/** A list peeks at its front, a vector at its end. A vector's last element is typed as present, as with indexed access. */
 export function peek<E>(coll: List<E>): E | undefined;
-export function peek<E>(coll: readonly E[]): E | undefined;
+export function peek<E>(coll: readonly E[]): E;
 export function peek(coll: Nil): null;
 export function peek(coll: unknown): any;
 /** A list pops its front (giving a seq), a vector its end. */
@@ -890,13 +895,13 @@ export function iterable<T extends Seqable>(coll: T): Iterable<Item<T>>;
 export function _iterator<T>(coll: Iterable<T>): Iterator<T>;
 export function es6_iterator<T>(coll: Iterable<T>): Iterator<T>;
 
-/** undefined for nil or an empty collection. */
+/** undefined for nil or an empty collection. An array's element is typed as present, as with indexed access. */
 export function first<T extends Seqable>(coll: T): First<T>;
 export function second<T extends Seqable>(coll: T): Second<T>;
 export function ffirst<T extends Seqable>(coll: T): First<First<T>>;
 export function fnext<T extends Seqable>(coll: T): Item<T> | undefined;
 export function nfirst<T extends Seqable>(coll: T): Next<First<T>>;
-export function last<T extends Seqable>(coll: T): Item<T> | undefined;
+export function last<T extends Seqable>(coll: T): T extends readonly unknown[] ? T[number] : Item<T> | undefined;
 /** Always a LazySeq, empty for nil or an empty collection. */
 export function rest<T extends Seqable>(coll: T): LazySeq<Item<T>>;
 /** nil when nothing is left. */
@@ -909,8 +914,7 @@ export function nthrest<T extends Seqable>(coll: T, n: number): T | LazySeq<Item
  * nil for a nil coll. With a nil not-found, as in vector destructuring, an
  * index is typed as present, which is unsound like TypeScript's indexed access.
  */
-export function nth<T extends Seqable, I extends number>(coll: T, idx: I): Nth<T, I, null, never, never>;
-export function nth<T extends Seqable, I extends number, D>(coll: T, idx: I, notFound: D): Nth<T, I, D, D, PastEndDefault<D>>;
+export function nth<T extends Seqable, I extends number, D = never>(coll: T, idx: I, notFound?: D): Nth<T, I, Uninferred<D>>;
 export function rand_nth<C extends Seqable>(coll: C): Item<C>;
 
 export function cons<X, C extends Seqable>(x: X, coll: C): Cons<X | Item<C>>;
@@ -984,6 +988,8 @@ export function reduce<E, A>(f: (acc: A, x: E) => A | Reduced<A>, init: A, coll:
 export function reduce<T extends object, A>(f: (acc: A, x: Entry<T>) => A | Reduced<A>, init: A, coll: T): A;
 export function reduce<E>(f: (acc: E, x: E) => E | Reduced<E>, coll: Coll<E>): E;
 export function reduce<T extends object>(f: (acc: Entry<T>, x: Entry<T>) => Entry<T> | Reduced<Entry<T>>, coll: T): Entry<T>;
+/** (reduce get m ks) is (get-in m ks). */
+export function reduce<T, const P extends readonly unknown[]>(f: typeof get, init: T, coll: P): GetIn<T, P, undefined>;
 export function reductions<E, A>(f: (acc: Widen<Uninferred<A>>, x: E) => WidenStep<A>, init: A, coll: Coll<E>): LazySeq<Widen<A>>;
 export function reductions<E, A>(f: (acc: A, x: E) => A | Reduced<A>, init: A, coll: Coll<E>): LazySeq<A>;
 export function reductions<E>(f: (acc: E, x: E) => E | Reduced<E>, coll: Coll<E>): LazySeq<E>;
@@ -1027,9 +1033,9 @@ export function dedupe<C extends Seqable>(coll: C): LazySeq<Item<C>>;
 export function interpose<A, S>(sep: S): Transducer<A, A | S>;
 export function interpose<S, C extends Seqable>(sep: S, coll: C): LazySeq<S | Item<C>>;
 export function interleave<Cs extends Seqable[]>(...colls: Cs): LazySeq<Item<Cs[number]>>;
-export function partition<C extends Seqable>(n: number, coll: C): LazySeq<Item<C>[]>;
 export function partition<C extends Seqable>(n: number, step: number, coll: C): LazySeq<Item<C>[]>;
 export function partition<C extends Seqable, P extends Seqable>(n: number, step: number, pad: P, coll: C): LazySeq<(Item<C> | Item<P>)[]>;
+export function partition<C extends Seqable>(n: number, coll: C): LazySeq<Item<C>[]>;
 export function partitionv<C extends Seqable>(n: number, coll: C): LazySeq<Item<C>[]>;
 export function partitionv<C extends Seqable>(n: number, step: number, coll: C): LazySeq<Item<C>[]>;
 export function partitionv<C extends Seqable, P extends Seqable>(n: number, step: number, pad: P, coll: C): LazySeq<(Item<C> | Item<P>)[]>;
@@ -1045,8 +1051,8 @@ export function partition_by<E>(f: ((x: E) => unknown) | IFnColl, coll: Coll<E>)
 export function partition_by<T extends object>(f: (x: Entry<T>) => unknown, coll: T): LazySeq<Entry<T>[]>;
 
 export function range(): LazySeq<number>;
-export function range(end: number): LazySeq<number>;
 export function range(start: number, end: number | undefined, step?: number): LazySeq<number>;
+export function range(end: number): LazySeq<number>;
 export function repeat<T>(x: T): LazySeq<T>;
 export function repeat<T>(n: number, x: T): LazySeq<T>;
 export function repeatedly<T>(f: () => T): LazySeq<T>;
@@ -1061,16 +1067,16 @@ export function reverse<C extends Seqable>(coll: C): Item<C>[];
 export function rseq<C extends Seqable>(coll: C): Item<C>[] | null;
 export function shuffle<C extends Seqable>(coll: C): Item<C>[];
 /** The comparator may return a number or a boolean, as `<` does. */
-export function sort<C extends Seqable>(coll: C): Item<C>[];
 export function sort<E>(comp: (a: E, b: E) => number | boolean, coll: Coll<E>): E[];
 export function sort<T extends object>(comp: (a: Entry<T>, b: Entry<T>) => number | boolean, coll: T): Entry<T>[];
+export function sort<C extends Seqable>(coll: C): Item<C>[];
 /** The comparator may return a number or a boolean. */
 export function sort_by<E, K>(keyfn: (x: E) => K, coll: Coll<E>): E[];
 export function sort_by<E, K>(keyfn: (x: E) => K, comp: (a: K, b: K) => number | boolean, coll: Coll<E>): E[];
 export function sort_by<T extends object, K>(keyfn: (x: Entry<T>) => K, coll: T): Entry<T>[];
 export function sort_by<T extends object, K>(keyfn: (x: Entry<T>) => K, comp: (a: K, b: K) => number | boolean, coll: T): Entry<T>[];
-export function sort_by<E>(keyfn: IFnColl, coll: Coll<E>): E[];
 export function sort_by<E>(keyfn: IFnColl, comp: (a: any, b: any) => number | boolean, coll: Coll<E>): E[];
+export function sort_by<E>(keyfn: IFnColl, coll: Coll<E>): E[];
 export function group_by<E>(f: ((x: E) => unknown) | IFnColl, coll: Coll<E>): { [k: string]: E[] };
 export function group_by<T extends object>(f: (x: Entry<T>) => unknown, coll: T): { [k: string]: Entry<T>[] };
 export function frequencies(coll: Seqable): { [k: string]: number };
