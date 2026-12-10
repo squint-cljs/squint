@@ -5224,6 +5224,13 @@ new Foo();")
                      "function (/** @type {any[]} */ a, /** @type {Set<any>} */ s, /** @type {Record<string, any>} */ o, j) {"))
   (is (not (str/includes? (jss! "(defn ^number inc2 [^number x] (+ 1 x))") "/**"))))
 
+(deftest jsdoc-arities-test
+  (is (str/includes? (jsdoc! "(defn ^number multi ([^number a] a) (^string [^number a ^number b] (str a b)))")
+                     "var multi = /** @type {{(a: number): number; (a: number, b: number): string}} */ (/* @__PURE__ */ (() => {"))
+  (is (str/includes? (jsdoc! "(defn ^number sum [^number x & ^\"number[]\" xs] (apply + x xs))")
+                     "var sum = /** @type {(x: number, ...xs: number[]) => number} */ (/* @__PURE__ */ (() => {"))
+  (is (= 2 (jsv! "(defn f [& ^\"any[]\" {:keys [a]}] a) (f :a 2)" {:jsdoc true}))))
+
 (deftest source-map-decode-test
   (testing "decode-mappings inverts encode"
     (let [segments [[0 0 0 0 0] [0 7 3 2 0] [2 40 2 3 1]]]

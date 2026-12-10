@@ -547,6 +547,13 @@ A tag on a function's name declares its return type. A tag on an argument vector
 (defn ^{:template [T]} ^T ident [^T x] x)
 ```
 
+A multi-arity or variadic function has a call signature for each arity, so `tsc` checks the number and the types of the arguments of each call. The tag on a rest parameter is the type of the array. The rest parameter is `nil` in the body when there are no rest arguments:
+
+```clojure
+(defn ^number sum [^number x & ^"number[]" xs]
+  (if (nil? xs) x (apply + x xs)))
+```
+
 A keys-only map parameter with a string tag compiles to a JavaScript destructuring pattern, like one tagged `^js`, so that `tsc` types its locals:
 
 ```clojure

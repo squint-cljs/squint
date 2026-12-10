@@ -7,10 +7,16 @@
 
 (defn ^{:template [T]} ident [^T x] x)
 
+(defn multi
+  ([^number a] a)
+  ([^number a ^number b] (+ a b)))
+
 (defn functions []
   (js* "// @ts-expect-error: parse takes a string")
   (parse 1)
   (js* "// @ts-expect-error: parse returns a number")
   (.toUpperCase (parse "1"))
   (js* "// @ts-expect-error: ident returns its argument's type")
-  (.toUpperCase (ident 1)))
+  (.toUpperCase (ident 1))
+  (js* "// @ts-expect-error: multi takes one or two arguments")
+  (multi 1 2 3))

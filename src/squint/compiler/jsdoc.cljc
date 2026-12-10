@@ -1,7 +1,9 @@
 (ns squint.compiler.jsdoc
   "JSDoc type annotations, emitted from type tags under the :jsdoc option, so
   that `tsc --checkJs` can check the output."
-  (:require [clojure.string :as str]))
+  (:refer-clojure :exclude [munge])
+  (:require [clojure.string :as str]
+            [squint.compiler.utils :refer [munge]]))
 
 ;; Tags squint reads as value types. js and coll name no TypeScript type.
 (def ^:private squint-tag-types
@@ -47,3 +49,35 @@
                returns (conj (str "@returns {" returns "}")))]
     (when (seq tags)
       (str "/** " (str/join " " tags) " */ "))))
+
+(defn param-names
+  "Returns a distinct name for each binding form in params: its munged name,
+  or p and its index for a destructuring form."
+  [params]
+  (first (reduce (fn [[names seen] [i p]]
+                   (let [n (if (symbol? p) (str (munge p)) (str "p" i))
+                         n (if (seen n) (str n "_" i) n)]
+                     [(conj names n) (conj seen n)]))
+                 [[] #{}]
+                 (map-indexed vector params))))
+
+(defn signature-type
+  "Returns the type of a fn with call signatures sigs. A signature is a map
+  with :params, the fixed binding forms, :rest, the rest binding form or nil,
+  and :returns, the return tag. Each signature takes the type parameters
+  template. An untagged param or return is any."
+  [template sigs]
+  (let [type-of (fn [p default] (or (tag->type (:tag (meta p))) default))
+        tparams (when (seq template) (str "<" (str/join ", " template) ">"))
+        call (fn [{:keys [params rest returns]}]
+               (let [names (param-names (cond-> (vec params) rest (conj rest)))
+                     fixed (map (fn [n p] (str n ": " (type-of p "any"))) names params)
+                     ps (cond-> (vec fixed)
+                          rest (conj (str "..." (peek names) ": " (type-of rest "any[]"))))]
+                 [(str tparams "(" (str/join ", " ps) ")")
+                  (or (tag->type returns) "any")]))
+        calls (map call sigs)]
+    (if (= 1 (count calls))
+      (let [[ps ret] (first calls)]
+        (str ps " => " ret))
+      (str "{" (str/join "; " (map (fn [[ps ret]] (str ps ": " ret)) calls)) "}"))))
