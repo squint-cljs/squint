@@ -24,7 +24,7 @@
 
 ## Adding a core stdlib fn
 
-Needs THREE steps (e.g. `dedupe`):
+Needs FOUR steps (e.g. `dedupe`):
 
 1. `export function` in `src/squint/core.js`.
 2. Add the munged name (e.g. `dedupe`, `foo_QMARK_`) to
@@ -36,6 +36,7 @@ Needs THREE steps (e.g. `dedupe`):
    `edn-resource` macro (`slurp` at macroexpand, see
    `resources/squint/resource.clj`), so editing the edn alone does nothing
    until the shadow watch rebuilds `lib/cljs-runtime/squint.compiler.js`.
+4. Declare it in `src/squint/core.d.ts`, in the section for its area, and use `any` where a precise type would be wrong. `dedupe` has one overload for its transducer arity and one for its collection arity. `bb test:types`, which `bb test:node` runs, fails when an export of `core.js` has no declaration. An export of `string.js`, `set.js`, `walk.js` or `math.js` is declared in its own `.d.ts` file, which the same task checks.
 
 Transducer-capable fns follow the `arguments.length === 0 -> return xform`
 pattern (see `filter`/`distinct` and their `*1` helpers). Use `_EQ_` for value
