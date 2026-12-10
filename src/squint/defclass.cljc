@@ -102,6 +102,13 @@
       (if super? (cons `(super*) form)
           form))))
 
+(defn- type-comment
+  "Returns the JSDoc comment with the type of the tagged binding sym under
+  :jsdoc, or nil."
+  [env sym]
+  (when-let [aliases (jsdoc/aliases env)]
+    (some-> (jsdoc/binding-type aliases (meta sym)) jsdoc/type-comment)))
+
 (defn- emit-fields [env emit-fn fields]
   (when (seq fields)
     (ast/raw
@@ -109,9 +116,14 @@
                 (mapv (fn [field]
                         (let [env (assoc env :context :expr)
                               default? (contains? field :field-default)
-                              static (-> field :field-form first meta :static)]
-                          (ast/raw (when static "static ") (munge (:field-name field))
-                                   (if-not default? ";" (ast/raw " = " (emit-fn (:field-default field) env) ";")))))
+                              static (-> field :field-form first meta :static)
+                              c (type-comment env (:field-name field))]
+                          (ast/raw c (when static "static ") (munge (:field-name field))
+                                   (cond
+                                     default? (ast/raw " = " (emit-fn (:field-default field) env) ";")
+                                     ;; tsc doesn't see the constructor set a field through self__
+                                     c " = /** @type {any} */ (undefined);"
+                                     :else ";"))))
                       fields))
      "\n")))
 
@@ -130,8 +142,8 @@
                (str "const " (emit-fn this-sym env) " = this;\n")))))
 
 (defn- emit-object-fn [env emit-fn emit-params async-fn object-fn]
-  (let [[fn-name arglist & body] object-fn
-        [this-arg & arglist] arglist
+  (let [[fn-name sig & body] object-fn
+        [this-arg & arglist] sig
         [arglist & body] (maybe-destructured arglist body (jsdoc/aliases env))
         env (update env :var->ident assoc 'super "super" this-arg (munge this-arg))
         [env params] (emit-params env arglist)
@@ -153,6 +165,8 @@
     (async-fn async?
               (fn []
                 (ast/raw
+                 (when-let [aliases (when-not set? (jsdoc/aliases env))]
+                   (jsdoc/fn-comment {:returns (jsdoc/tag->type aliases (or (:tag (meta sig)) (:tag mf)))}))
                  (when static?
                    "static ")
                  (when async?
@@ -220,7 +234,7 @@
      (emit-fields env emit-fn fields)
      (when constructor
        (ast/raw
-        "  constructor(" (str/join ", " (map #(emit-fn % ctor-args-env) ctor-args)) ") {\n"
+        "  constructor(" (str/join ", " (map #(str (type-comment env %) (emit-fn % ctor-args-env)) ctor-args)) ") {\n"
         (when-not super?
           (str "const self__ = this;\n"
                (when this-sym

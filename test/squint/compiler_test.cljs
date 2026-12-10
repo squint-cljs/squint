@@ -5257,6 +5257,13 @@ new Foo();")
   (testing "without :jsdoc squint ignores :require-types"
     (is (string? (jss! "(ns a (:require-types [\"./types.js\"]))")))))
 
+(deftest jsdoc-defclass-test
+  (let [js (jsdoc! "(defclass A (field ^string label) (constructor [this ^string l] (set! label l))
+                      Object (^number size [this ^number by] by))")]
+    (is (str/includes? js "/** @type {string} */ label = /** @type {any} */ (undefined);"))
+    (is (str/includes? js "constructor(/** @type {string} */ l)"))
+    (is (str/includes? js "/** @returns {number} */ size(/** @type {number} */ by)"))))
+
 (deftest source-map-decode-test
   (testing "decode-mappings inverts encode"
     (let [segments [[0 0 0 0 0] [0 7 3 2 0] [2 40 2 3 1]]]

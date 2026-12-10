@@ -1603,6 +1603,18 @@
   (let [keys (:keys x)]
     (str "{" (str/join "," (map munge keys)) "}")))
 
+(defn emit-param
+  "Emits the fn param x, a symbol or a destructuring map, with its JSDoc type
+  under :jsdoc."
+  [env x]
+  (let [t (when-let [aliases (jsdoc/aliases env)]
+            (jsdoc/binding-type aliases (meta x)))
+        x (if (map? x)
+            (destructured-map env x)
+            x)]
+    (cond->> x
+      t (str (jsdoc/type-comment t)))))
+
 (defn emit-function [env _name sig body]
   ;; (assert (or (symbol? name) (nil? name)))
   (assert (vector? sig))
@@ -1628,14 +1640,7 @@
                    (ast/raw "while(true){\n" body "\nbreak;}")
                    body)]
         (ast/node {:type (if arrow? :arrow-function-expression :function-expression)
-                   :params (mapv (fn [x]
-                                  (let [t (when-let [aliases (jsdoc/aliases env)]
-                                            (jsdoc/binding-type aliases (meta x)))
-                                        x (if (map? x)
-                                            (destructured-map env x)
-                                            x)]
-                                    (cond->> x
-                                      t (str (jsdoc/type-comment t))))) sig)
+                   :params (mapv #(emit-param env %) sig)
                    :async (boolean (:async env))
                    :generator (boolean (:gen env))
                    :expression (boolean single-expr-arrow?)
@@ -2052,7 +2057,7 @@
       emit
       (fn [env params]
         (let [[env params] (->sig env params)]
-          [env (mapv #(if (map? %) (destructured-map env %) %) params)]))
+          [env (mapv #(emit-param env %) params)]))
       ;; async flows through env (emit-object-fn sets :async); callback just emits
       (fn [_async body-fn]
         (body-fn))

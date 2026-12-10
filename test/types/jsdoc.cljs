@@ -31,6 +31,18 @@
   (js* "// @ts-expect-error: *depth* is a number")
   (set! *depth* "a"))
 
+(defclass Counter
+  (field ^string label)
+  Object
+  (^number size [this] (js/JSON.parse label)))
+
+(defn classes []
+  (let [c (Counter.)]
+    (js* "// @ts-expect-error: label is a string")
+    (.toFixed (.-label c))
+    (js* "// @ts-expect-error: size returns a number")
+    (.toUpperCase (.size c))))
+
 (defn imports [^t/Person p]
   (js* "// @ts-expect-error: a Person's name is a string")
   (.toFixed (.-name p)))
