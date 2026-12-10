@@ -24,7 +24,9 @@
   (e/same ^t/Profile (e/type) (update m :age inc))
   (e/same ^"{name: string, nick?: string}" (e/type) (select-keys m [:name :nick]))
   (js* "// @ts-expect-error: inc takes a number, name is a string")
-  (update m :name inc))
+  (update m :name inc)
+  (js* "// @ts-expect-error: a set is not a map")
+  (update-vals #{1 2} str))
 
 ;; a map that may be nil adds optional keys
 (defn merging [^"{a: number} | null" a ^"{b: string} | undefined" b]
@@ -40,4 +42,8 @@
   ;; a map seqs as [key value] entries
   (e/same ^"[string, number] | undefined" (e/type) (first m))
   ;; any key of an index signature may be missing
-  (e/same ^"number | undefined" (e/type) (get scores :alice)))
+  (e/same ^"number | undefined" (e/type) (get scores :alice))
+  ;; update-keys of a vector gives a js/Map
+  (e/same ^"Map<string, number>" (e/type) (update-keys [1 2] str))
+  (js* "// @ts-expect-error: a vector is not a map")
+  (keys [1 2]))

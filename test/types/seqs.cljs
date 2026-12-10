@@ -34,7 +34,9 @@
   (e/same ^"(string | number)[]" (e/type) (into xs ys))
   (e/same ^"core.List<number>" (e/type) (conj nil 1))
   ;; a boolean comparator sorts like a number-returning one
-  (e/same ^"number[]" (e/type) (sort > xs)))
+  (e/same ^"number[]" (e/type) (sort > xs))
+  (js* "// @ts-expect-error: rseq reverses only vectors and sorted collections")
+  (rseq (list 1 2)))
 
 ;; sorted collections keep their kind
 (defn sorted-kinds [^"core.SortedSet<number>" ss ^"core.SortedMap<string, number>" sm]

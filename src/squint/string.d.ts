@@ -19,18 +19,18 @@ export function split_lines(s: string): string[];
 export function starts_with_QMARK_(s: string, substr: string): boolean;
 export function ends_with_QMARK_(s: string, substr: string): boolean;
 export function includes_QMARK_(s: string, substr: string): boolean;
-/** Replaces every match. A replacement function receives the match string. */
-export function replace(s: string, match: string, replacement: string | ((match: string) => unknown)): string;
+/** Replaces every match. A replacement function receives the match, its offset and s. */
+export function replace(s: string, match: string, replacement: string | ((match: string, offset: number, s: string) => unknown)): string;
 /**
  * Replaces every match. A replacement function receives the match string, or
  * [match group1 ...] when the regex has groups; a RegExp type does not say which.
  */
 export function replace(s: string, match: RegExp, replacement: string | ((match: any) => unknown)): string;
-/** Replaces the first match, as String.prototype.replace does. */
+/** Replaces the first match. A replacement function receives the match, its offset and s. */
 export function replace_first(
   s: string,
   match: string,
-  replacement: string | ((match: string, ...offsetAndString: any[]) => unknown)
+  replacement: string | ((match: string, offset: number, s: string) => unknown)
 ): string;
 /**
  * Replaces the first match. A replacement function receives the match string,

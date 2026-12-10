@@ -25,6 +25,9 @@ type MapLike<K, V> = ReadonlyMap<K, V> | SortedMap<K, V>;
 /** A js/Set or a sorted set. */
 type SetLike<E> = ReadonlySet<E> | SortedSet<E>;
 
+/** A map that is not iterable, such as a plain object. Its any index signature admits interface types. */
+type ObjectMap = { readonly [Symbol.iterator]?: never; readonly [k: string]: any };
+
 /** Values that are neither nil nor false: the values `truth_` accepts. */
 type Truthy<T> = Exclude<T, Nil | false>;
 
@@ -766,23 +769,40 @@ export function find<T, const K>(m: T, k: K): MapEntry<K, Exclude<Lookup<T, K>, 
 export function key<K>(entry: readonly [K, unknown]): K;
 export function val<V>(entry: readonly [unknown, V]): V;
 
+// An untyped map matches no overload exactly and takes the first, nil precedes a Map that may be nil so (keys nil) is nil, and the last overload is not generic so (map keys ms) passes.
 /** nil for a nil or empty map. */
 export function keys<K>(m: MapLike<K, unknown>): K[] | null;
 export function keys(m: Nil): null;
-export function keys(m: object | Nil): string[] | null;
+export function keys<K>(m: MapLike<K, unknown> | Nil): K[] | null;
+export function keys(m: ObjectMap | Nil): string[] | null;
 export function js_keys<K>(m: MapLike<K, unknown>): K[];
-export function js_keys(m: object | Nil): string[];
+export function js_keys(m: Nil): string[];
+export function js_keys<K>(m: MapLike<K, unknown> | Nil): K[];
+export function js_keys(m: ObjectMap | Nil): string[];
 /** nil for a nil or empty map. */
-export function vals<V>(m: MapLike<unknown, V>): V[] | null;
 export function vals(m: Nil): null;
-export function vals<T extends object>(m: T | Nil): T[keyof T][] | null;
+export function vals<V>(m: MapLike<unknown, V> | Nil): V[] | null;
+export function vals<T extends object>(m: (T & ObjectMap) | Nil): T[keyof T][] | null;
 
-/** A js/Map or sorted map gives a js/Map. */
+// In update-keys and update-vals, a Map that may be nil comes after the object overload, which gives nil for nil.
+/** A js/Map, sorted map or vector gives a js/Map, and nil gives nil. */
 export function update_keys<K, V, K2>(m: MapLike<K, V>, f: (k: K) => K2): Map<K2, V>;
-export function update_keys<T extends object>(m: T, f: (k: string) => PropertyKey): { [k: string]: T[keyof T] };
-/** A js/Map or sorted map gives a js/Map. */
+export function update_keys<V, K2>(m: readonly V[] & { readonly [TYPE_TAG]?: never }, f: (k: number) => K2): Map<K2, V>;
+export function update_keys<T extends ObjectMap | Nil>(m: T, f: (k: string) => PropertyKey): UpdateKeys<T>;
+export function update_keys<K, V, K2>(m: MapLike<K, V> | Nil, f: (k: K) => K2): Map<K2, V> | null;
+/** A js/Map or sorted map gives a js/Map, a vector gives a vector, and nil gives nil. */
 export function update_vals<K, V, R>(m: MapLike<K, V>, f: (v: V) => R): Map<K, R>;
-export function update_vals<T extends object, R>(m: T, f: (v: T[keyof T]) => R): { [P in keyof T]: R };
+export function update_vals<T extends ObjectMap | (readonly unknown[] & { readonly [TYPE_TAG]?: never }) | Nil, R>(
+  m: T,
+  f: (v: MapVal<NonNullable<T>>) => R
+): UpdateVals<T, R>;
+export function update_vals<K, V, R>(m: MapLike<K, V> | Nil, f: (v: V) => R): Map<K, R> | null;
+
+/** The result of (update-keys T f). */
+type UpdateKeys<T> = unknown extends T ? { [k: string]: any } : T extends Nil ? null : { [k: string]: T[keyof T] };
+
+/** The result of (update-vals T f), where f returns R. */
+type UpdateVals<T, R> = unknown extends T ? { [k: string]: R } : T extends Nil ? null : { [P in keyof T]: R };
 
 export function reduce_kv<T, A>(f: (acc: Widen<Uninferred<A>>, k: MapKey<NonNullable<T>>, v: MapVal<NonNullable<T>>) => WidenStep<A>, init: A, m: T): Widen<A>;
 export function reduce_kv<T, A>(f: (acc: A, k: MapKey<NonNullable<T>>, v: MapVal<NonNullable<T>>) => A | Reduced<A>, init: A, m: T): A;
@@ -1063,8 +1083,10 @@ export function tree_seq<T>(isBranch: (node: T) => unknown, children: (node: T) 
 export function flatten(x: unknown): LazySeq<any>;
 
 export function reverse<C extends Seqable>(coll: C): Item<C>[];
-/** nil for an empty collection. */
-export function rseq<C extends Seqable>(coll: C): Item<C>[] | null;
+/** Reverses a vector or a sorted collection, and throws on anything else. nil for an empty collection. */
+export function rseq<C extends (readonly unknown[] & { readonly [TYPE_TAG]?: never }) | SortedSet<unknown> | SortedMap<unknown, unknown>>(
+  coll: C
+): Item<C>[] | null;
 export function shuffle<C extends Seqable>(coll: C): Item<C>[];
 /** The comparator may return a number or a boolean, as `<` does. */
 export function sort<E>(comp: (a: E, b: E) => number | boolean, coll: Coll<E>): E[];

@@ -45,3 +45,5 @@
 (defn sort-tags [post] (update post :tags sort))
 
 (defn port [] (inc (reduce get {:db {:port 5432}} [:db :port])))
+
+(defn key-nums [m] (map inc (keys m)))
