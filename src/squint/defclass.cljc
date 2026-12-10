@@ -3,6 +3,7 @@
   (:require [clojure.string :as str]
             [clojure.walk :as walk]
             [squint.compiler.js-ast :as ast]
+            [squint.compiler.jsdoc :as jsdoc]
             [squint.compiler.utils :refer [munge]]
             [squint.internal.fn :refer [maybe-destructured]]))
 
@@ -131,7 +132,7 @@
 (defn- emit-object-fn [env emit-fn emit-params async-fn object-fn]
   (let [[fn-name arglist & body] object-fn
         [this-arg & arglist] arglist
-        [arglist & body] (maybe-destructured arglist body)
+        [arglist & body] (maybe-destructured arglist body (jsdoc/aliases env))
         env (update env :var->ident assoc 'super "super" this-arg (munge this-arg))
         [env params] (emit-params env arglist)
         mf (meta fn-name)

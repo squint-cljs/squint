@@ -5243,6 +5243,18 @@ new Foo();")
 (deftest jsdoc-def-test
   (is (str/includes? (jsdoc! "(def ^\"(x: number) => number\" f (fn [x] x))") "var /** @type {(x: number) => number} */ f = ")))
 
+(deftest jsdoc-require-test
+  (testing ":require-types imports a module's types under :jsdoc"
+    (let [src "(ns a (:require-types [\"./types.js\" :as t])) (defn f [^t/User u] u)"]
+      (is (str/includes? (:imports (squint/compile-string* src {:jsdoc true}))
+                         "/** @import * as t from './types.js' */"))
+      (is (str/includes? (jsdoc! src) "function (/** @type {t.User} */ u)"))))
+  (testing "the alias of an :as require names the module's types"
+    (is (str/includes? (jsdoc! "(ns a (:require [\"./db.js\" :as db])) (defn f [^db/Row r] r)")
+                       "function (/** @type {db.Row} */ r)")))
+  (testing ":require-types takes a JavaScript module and an alias"
+    (is (thrown? js/Error (jss! "(ns a (:require-types [\"./types.js\"]))")))))
+
 (deftest source-map-decode-test
   (testing "decode-mappings inverts encode"
     (let [segments [[0 0 0 0 0] [0 7 3 2 0] [2 40 2 3 1]]]

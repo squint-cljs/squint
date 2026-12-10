@@ -1,7 +1,8 @@
 (ns jsdoc
   "Checks that tsc reads a JSDoc comment at each position squint emits one
   under :jsdoc. A value whose type tsc would infer comes from js/JSON.parse,
-  which returns any, so each check depends on its comment.")
+  which returns any, so each check depends on its comment."
+  (:require-types ["./types.js" :as t]))
 
 (defn ^number parse [^string s] (js/JSON.parse s))
 
@@ -29,3 +30,7 @@
 (defn vars []
   (js* "// @ts-expect-error: *depth* is a number")
   (set! *depth* "a"))
+
+(defn imports [^t/Person p]
+  (js* "// @ts-expect-error: a Person's name is a string")
+  (.toFixed (.-name p)))

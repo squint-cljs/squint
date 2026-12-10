@@ -841,7 +841,8 @@
                           lhs (str renamed)
                           rhs (emit rhs (assoc env :var->ident var->ident))
                           tag (:tag rhs)
-                          t (when (:jsdoc env) (jsdoc/binding-type vm))
+                          t (when-let [aliases (jsdoc/aliases env)]
+                              (jsdoc/binding-type aliases vm))
                           expr (ast/node (cond-> {:type :variable-declaration
                                                   :kind (if (or loop? top-level?
                                                                (:mutable vm))
@@ -964,8 +965,9 @@
                (ast/raw "({val: " init "})")
                init)
         ;; a defn's tag is the return type of its fn, not the var's type
-        t (when (and (:jsdoc env) (not (:squint.internal.fn/def (meta expr))))
-            (cond->> (jsdoc/binding-type (meta name))
+        aliases (jsdoc/aliases env)
+        t (when (and aliases (not (:squint.internal.fn/def (meta expr))))
+            (cond->> (jsdoc/binding-type aliases (meta name))
               (dynamic-name? name) (jsdoc/box-type)))]
     (ast/raw
      (ast/node (cond-> {:type :variable-declaration
@@ -1099,6 +1101,9 @@
           libname (resolve-ns env libname)
           [libname suffix] (str/split (if (string? libname) libname (str libname)) #"\$" 2)
           default? (= "default" suffix) ;; we only support a default suffix for now anyway
+          ;; under :jsdoc the alias of a JS module is a namespace of its types
+          type-alias (when (and (:jsdoc env) (string? original-libname) (not default?))
+                       as)
           as (when as (munge as))
           ;; an alias named like a referred var resolves via the full-ns import
           skip-alias-import? (and as (symbol? original-libname) (not (:repl env))
@@ -1279,6 +1284,9 @@
                                                         (fnil disj #{})
                                                         (fnil conj #{}))
                                 the-alias)
+                     type-alias
+                     (update-in [current :jsdoc-aliases] (fnil assoc {})
+                                type-alias (alias-munge (munge type-alias)))
                      (symbol? original-libname)
                      (update-in [current :aliases] (fn [aliases]
                                                      ((fnil assoc {}) aliases
@@ -1302,6 +1310,27 @@
              (-> ns-state
                  (update-in [current :aliases] (fnil assoc {}) as (alias-munge (str as)))
                  (update-in [current :js-aliases] (fnil conj #{}) as))))))
+
+(defn process-require-types-clause
+  "Processes a libspec of :require-types, a JavaScript module and the alias
+  that a tag names its types with. Under :jsdoc it emits a JSDoc @import of the
+  module's types. It imports nothing at runtime."
+  [env libspec]
+  (let [[libname & {:keys [as]}] libspec]
+    (when-not (and (string? libname) (symbol? as))
+      (throw (ex-info (str ":require-types takes a JavaScript module and an alias, e.g. [\"./types.js\" :as t], not "
+                           (pr-str libspec))
+                      {:libspec libspec})))
+    (when (:jsdoc env)
+      (let [type-ns (alias-munge (munge as))]
+        (when-not (:elide-imports env)
+          (some-> (:imports env)
+                  (swap! str (format "/** @import * as %s from '%s' */\n"
+                                     type-ns (resolve-ns env libname)))))
+        (swap! (:ns-state env)
+               (fn [ns-state]
+                 (update-in ns-state [(:current ns-state) :jsdoc-aliases] (fnil assoc {})
+                            as type-ns)))))))
 
 (defn process-require-global-clause [env libspec]
   ;; :require-global [maplibregl.Map :as Map] binds a global (loaded via a script
@@ -1400,6 +1429,9 @@
                  (str acc (str/join "" (map #(process-require-clause env name %) exprs)))
                  (= :require-global k)
                  (str acc (str/join "" (map #(process-require-global-clause env %) exprs)))
+                 (= :require-types k)
+                 (do (run! #(process-require-types-clause env %) exprs)
+                     acc)
                  (= :refer-global k)
                  (str acc (process-refer-global-clause env exprs))
                  (= :refer-clojure k)
@@ -1598,8 +1630,8 @@
                    body)]
         (ast/node {:type (if arrow? :arrow-function-expression :function-expression)
                    :params (mapv (fn [x]
-                                  (let [t (when (:jsdoc env)
-                                            (jsdoc/binding-type (meta x)))
+                                  (let [t (when-let [aliases (jsdoc/aliases env)]
+                                            (jsdoc/binding-type aliases (meta x)))
                                         x (if (map? x)
                                             (destructured-map env x)
                                             x)]
@@ -1617,11 +1649,12 @@
   A tag on the name declares the return type, and a tag on the signature
   overrides it for that arity. A defn passes the tag and :template of its name
   in opts."
-  [name signature opts]
+  [env name signature opts]
   (jsdoc/fn-comment
    {:this (:squint.compiler/jsdoc-this opts)
     :template (or (:template (meta name)) (:squint.internal.fn/template opts))
-    :returns (jsdoc/tag->type (or (:tag (meta signature))
+    :returns (jsdoc/tag->type (jsdoc/aliases env)
+                              (or (:tag (meta signature))
                                   (:tag (meta name))
                                   (when (:squint.internal.fn/def opts)
                                     (:tag opts))))}))
@@ -1655,7 +1688,7 @@
               (let [body (rest expr)]
                 (emit-function env nil signature body)))
             (cond-> (:jsdoc env)
-              (assoc ::ast/leading-comment (fn-jsdoc name signature opts)))
+              (assoc ::ast/leading-comment (fn-jsdoc env name signature opts)))
             (cond-> (and
                      (not (:squint.internal.fn/def opts))
                      (= :expr (:context env))) (wrap-parens))

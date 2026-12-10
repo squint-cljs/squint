@@ -566,6 +566,15 @@ A tag on a `let` or `loop` binding, or on a key of a destructured map, declares 
 
 A tag on a `def` declares the type of the var. A dynamic var holds its value in a box, so `(def ^number *depth* 0)` has the type `{val: number}`.
 
+`:require-types` in `ns` imports the types of a JavaScript module and nothing at runtime. It emits a JSDoc `@import`, which needs TypeScript 5.5 or later. A tag qualified with its alias names a type of the module, and so does a tag qualified with the alias of an `:as` require:
+
+```clojure
+(ns app
+  (:require-types ["./types.js" :as t]))
+
+(defn greet [^t/User user] (.-name user))
+```
+
 ## Svelte
 
 A svelte pre-processor for squint can be found [here](https://github.com/jruz/svelte-preprocess-cljs).
