@@ -576,7 +576,7 @@ In a `defclass`, a tag on a field, on a constructor or method parameter, or on a
   (^string describe [this] label))
 ```
 
-A tag on a call or another list form casts its value, like a type hint in Clojure: `^number (get m :a)` compiles to `/** @type {number} */ (squint_core.get(m, "a"))`. `tsc` only checks that the two types overlap. A tag on a symbol is not a cast.
+A tag on a call, an interop form, an operator or an awaited value casts its value, like a type hint in Clojure: `^number (get m :a)` compiles to `/** @type {number} */ (squint_core.get(m, "a"))`. `tsc` only checks that the two types overlap. A tag on a symbol, or on another form such as `let`, `if` or `->`, is not a cast.
 
 `:require-types` in `ns` imports the types of a JavaScript module and nothing at runtime. It emits a JSDoc `@import`, which needs TypeScript 5.5 or later. A tag qualified with its alias names a type of the module, and so does a tag qualified with the alias of an `:as` require:
 

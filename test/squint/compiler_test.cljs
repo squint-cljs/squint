@@ -5267,7 +5267,8 @@ new Foo();")
 (deftest jsdoc-cast-test
   (is (str/includes? (jsdoc! "(defn f [m] ^number (get m :a))")
                      "return /** @type {number} */ (squint_core.get(m, \"a\"));"))
-  (is (not (str/includes? (jsdoc! "(defn f [x] (if (= x 1) 2 3))") "@type"))))
+  (is (not (str/includes? (jsdoc! "(defn f [x y] (if (= x y) 2 3))") "@type")))
+  (is (not (str/includes? (jsdoc! "(defn f [n] ^number (if (pos? n) (recur (dec n)) n))") "@type"))))
 
 (deftest source-map-decode-test
   (testing "decode-mappings inverts encode"

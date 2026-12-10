@@ -149,11 +149,6 @@
 
 (def lib-vars (edn-resource "squint/lib_vars.edn"))
 
-(defn special-form? [expr]
-  (or
-   (contains? cc/special-forms expr)
-   (contains? special-forms expr)))
-
 (defn emit-prefix-unary [_type [operator arg]]
   (str operator (emit arg)))
 
@@ -246,7 +241,58 @@
       (symbol (name sym))
       sym)))
 
-(def ^:private no-cast-heads '#{fn fn* squint-compiler-html squint-compiler-jsx})
+(defn- resolve-head
+  "Returns head, the symbol at the start of a list form, without a namespace
+  that is a core namespace or an alias of one."
+  [head env]
+  (let [stripped (strip-core-symbol head)
+        head-ns (namespace head)
+        ns-state @(:ns-state env)
+        current-ns (get ns-state (:current ns-state))]
+    (if (and (= stripped head) head-ns
+             (contains? '#{clojure.core cljs.core squint.core cherry.core}
+                        (get-in current-ns [:ns-aliases (symbol head-ns)])))
+      (symbol (name head))
+      stripped)))
+
+(defn- find-macro
+  "Returns the macro that expands the list form expr in env, or nil. A local,
+  a var of the current namespace or :refer-clojure :exclude shadows a core
+  macro, and :squint.compiler/skip-macro on expr skips macros."
+  [expr env]
+  (let [head* (first expr)
+        head (resolve-head head* env)]
+    (when-not (or (:squint.compiler/skip-macro (meta expr))
+                  (cc/core-macro-shadowed? head* env)
+                  (contains? (:var->ident env) head*))
+      (or (built-in-macros head)
+          (cc/lookup-macro head env built-in-macro-nss)))))
+
+(defn special-form?
+  "True if the list form expr is a special form in env. A local, a var of the
+  current namespace or :refer-clojure :exclude shadows it."
+  [expr env]
+  (let [head* (first expr)
+        head (resolve-head head* env)]
+    (and (or (contains? cc/special-forms head)
+             (contains? special-forms head))
+         (not (cc/core-macro-shadowed? head* env))
+         (not (contains? (:var->ident env) head)))))
+
+(defn- castable?
+  "True if a tag on the list form expr casts its value: expr is a call, an
+  interop form, an operator or an awaited value, which emit as an expression
+  in any context. A core function that squint inlines as a macro or a special
+  form, such as get or inc, counts as a call."
+  [expr env]
+  (let [head* (first expr)]
+    (or (not (symbol? head*))
+        (let [head (resolve-head head* env)]
+          (or (contains? '#{. .. new aget js-await await js/await} head)
+              (contains? cc/common-macros head)
+              (cc/resolves-to-core? env head)
+              (not (or (find-macro expr env)
+                       (special-form? expr env))))))))
 
 (defn cast-type
   "Returns the type that a tag on the list form expr casts it to under :jsdoc,
@@ -256,10 +302,10 @@
   (let [m (meta expr)]
     (when (and (:tag m) (:line m)
                (not= :statement (:context env))
-               (not (:quote env))
-               (not (contains? no-cast-heads (first expr))))
+               (not (:quote env)))
       (when-let [aliases (jsdoc/aliases env)]
-        (jsdoc/tag->type aliases (:tag m))))))
+        (when (castable? expr env)
+          (jsdoc/tag->type aliases (:tag m)))))))
 
 (declare emit-list*)
 
@@ -291,30 +337,14 @@
                      (str/join ", " (emit-args env expr))))
          (cond (symbol? fexpr)
                (let [head* fexpr
-                     ns-state @(:ns-state env)
-                     current (:current ns-state)
-                     current-ns (get ns-state current)
-                     excluded? (cc/core-macro-shadowed? head* env)
-                     head (let [s (strip-core-symbol head*)
-                                ns* (namespace head*)]
-                            (if (and (= s head*) ns*
-                                     (contains? '#{clojure.core cljs.core squint.core cherry.core}
-                                                (get-in current-ns [:ns-aliases (symbol ns*)])))
-                              (symbol (name head*))
-                              s))
+                     head (resolve-head head* env)
                      expr* expr
                      expr (if (not= head head*)
                             (with-meta (cons head (rest expr))
                               (meta expr))
                             expr)
                      head-str (str head)
-                     macro (when (and (symbol? head)
-                                      (not (:squint.compiler/skip-macro mexpr))
-                                      (not excluded?)
-                                      (not (contains? (:var->ident env) head*)))
-                             ;; TODO: check excluded
-                             (or (built-in-macros (strip-core-symbol head))
-                                 (cc/lookup-macro head env built-in-macro-nss)))]
+                     macro (find-macro expr* env)]
                  (if macro
                    (let [;; fix for calling macro with more than 20 args
                          #?@(:cljs [macro (or (.-afn ^js macro) macro)])
@@ -337,9 +367,7 @@
                           (str/ends-with? head-str "."))
                      (emit (list* 'new (symbol (subs head-str 0 (dec (count head-str)))) (rest expr))
                            env)
-                     (and (special-form? head)
-                          (not excluded?)
-                          (not (contains? (:var->ident env) head))) (cc/emit-special head env expr)
+                     (special-form? expr* env) (cc/emit-special head env expr)
                      (infix-operator? env head) (emit-infix head env expr)
                      (prefix-unary? head) (emit-prefix-unary head expr)
                      (suffix-unary? head) (emit-suffix-unary head expr)
