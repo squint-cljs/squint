@@ -19,6 +19,7 @@
                                           emit emit-args emit-infix emit-return escape-jsx
                                           expr-env infix-operator? prefix-unary? suffix-unary?]]
    [squint.compiler.js-ast :as ast]
+   [squint.compiler.jsdoc :as jsdoc]
    [squint.compiler.source-map :as sm]
    [squint.compiler.utils :refer [munge]]
    [squint.defclass :as defclass]
@@ -245,7 +246,37 @@
       (symbol (name sym))
       sym)))
 
+(def ^:private no-cast-heads '#{fn fn* squint-compiler-html squint-compiler-jsx})
+
+(defn cast-type
+  "Returns the type that a tag on the list form expr casts it to under :jsdoc,
+  or nil. Only the reader puts a :line on a form, so a tag next to one was
+  written in the source, unlike the tags macros add for inference."
+  [expr env]
+  (let [m (meta expr)]
+    (when (and (:tag m) (:line m)
+               (not= :statement (:context env))
+               (not (:quote env))
+               (not (contains? no-cast-heads (first expr))))
+      (when-let [aliases (jsdoc/aliases env)]
+        (jsdoc/tag->type aliases (:tag m))))))
+
+(declare emit-list*)
+
+(defn emit-cast
+  "Emits the list form expr cast to type t. A macro gets expr without its tag,
+  so that a form it expands to does not repeat the cast."
+  [t expr env]
+  (let [tag (:tag (meta expr))
+        js (emit-list* (vary-meta expr dissoc :tag) (cc/expr-env env))]
+    (cc/emit-return (cc/tagged-expr (ast/raw (jsdoc/type-comment t) "(" js ")") tag) env)))
+
 (defn emit-list [expr env]
+  (if-let [t (cast-type expr env)]
+    (emit-cast t expr env)
+    (emit-list* expr env)))
+
+(defn emit-list* [expr env]
   (let [env* env
         mexpr (meta expr)
         env (assoc env :jsx (::jsx mexpr))]

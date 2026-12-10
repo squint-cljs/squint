@@ -5264,6 +5264,11 @@ new Foo();")
     (is (str/includes? js "constructor(/** @type {string} */ l)"))
     (is (str/includes? js "/** @returns {number} */ size(/** @type {number} */ by)"))))
 
+(deftest jsdoc-cast-test
+  (is (str/includes? (jsdoc! "(defn f [m] ^number (get m :a))")
+                     "return /** @type {number} */ (squint_core.get(m, \"a\"));"))
+  (is (not (str/includes? (jsdoc! "(defn f [x] (if (= x 1) 2 3))") "@type"))))
+
 (deftest source-map-decode-test
   (testing "decode-mappings inverts encode"
     (let [segments [[0 0 0 0 0] [0 7 3 2 0] [2 40 2 3 1]]]
