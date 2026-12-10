@@ -841,12 +841,14 @@
                           lhs (str renamed)
                           rhs (emit rhs (assoc env :var->ident var->ident))
                           tag (:tag rhs)
-                          expr (ast/node {:type :variable-declaration
-                                          :kind (if (or loop? top-level?
-                                                       (:mutable vm))
-                                                 "let" "const")
-                                          :declarations [(ast/node {:type :variable-declarator
-                                                                   :id lhs :init rhs})]})
+                          t (when (:jsdoc env) (jsdoc/binding-type vm))
+                          expr (ast/node (cond-> {:type :variable-declaration
+                                                  :kind (if (or loop? top-level?
+                                                               (:mutable vm))
+                                                         "let" "const")
+                                                  :declarations [(ast/node {:type :variable-declarator
+                                                                           :id lhs :init rhs})]}
+                                           t (assoc ::ast/leading-comment (jsdoc/type-comment t))))
                           var->ident
                           (-> var->ident
                               (assoc var-name
@@ -1592,7 +1594,7 @@
         (ast/node {:type (if arrow? :arrow-function-expression :function-expression)
                    :params (mapv (fn [x]
                                   (let [t (when (:jsdoc env)
-                                            (jsdoc/param-type (meta x)))
+                                            (jsdoc/binding-type (meta x)))
                                         x (if (map? x)
                                             (destructured-map env x)
                                             x)]

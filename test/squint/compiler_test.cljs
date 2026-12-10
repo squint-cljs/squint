@@ -5235,6 +5235,9 @@ new Foo();")
   (is (re-find #"\(\(/\*\* @type \{any\} \*/ G__\d+\)=>" (jsdoc! "(def m (assoc {:a (f)} :a 2))")))
   (is (re-find #"\(\(/\*\* @type \{any\} \*/ G__\d+, G__\d+\)=>" (jsdoc! "(defn f [k] (get {:a 1} k 0))"))))
 
+(deftest jsdoc-let-test
+  (is (re-find #"const /\*\* @type \{number\} \*/ a_\d+ = " (jsdoc! "(defn f [m] (let [{:keys [^number a]} m] a))"))))
+
 (deftest source-map-decode-test
   (testing "decode-mappings inverts encode"
     (let [segments [[0 0 0 0 0] [0 7 3 2 0] [2 40 2 3 1]]]

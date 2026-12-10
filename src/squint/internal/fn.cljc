@@ -43,7 +43,7 @@
                      lets)
               ;; the gensym keeps the param's JSDoc type but not its tag, which would change how the let reads it
               (let [gparam (with-meta (gensym "p__")
-                             {:squint.compiler/jsdoc-type (jsdoc/param-type (meta fparam))})]
+                             {:squint.compiler/jsdoc-type (jsdoc/binding-type (meta fparam))})]
                 (recur (next params) (conj new-params gparam)
                        (-> lets (conj fparam) (conj gparam)))))))
         `(~new-params

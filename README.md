@@ -556,6 +556,14 @@ A multi-arity or variadic function has a call signature for each arity, so `tsc`
   (if (nil? xs) x (apply + x xs)))
 ```
 
+A tag on a `let` or `loop` binding, or on a key of a destructured map, declares the type of the local:
+
+```clojure
+(let [^number n (get m :n)
+      {:keys [^string name]} m]
+  (str name n))
+```
+
 ## Svelte
 
 A svelte pre-processor for squint can be found [here](https://github.com/jruz/svelte-preprocess-cljs).

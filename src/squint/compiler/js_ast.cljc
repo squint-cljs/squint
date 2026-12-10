@@ -2,7 +2,8 @@
   "ESTree-shaped JS AST nodes, and code generation with source maps.
   A node is a map with a kebab-case :type keyword and kebab-case ESTree fields.
   Namespaced keys are printer hints outside ESTree, e.g. ::leading-comment, a
-  comment printed before a function.
+  comment printed before a function or the declarators of a variable
+  declaration.
   A :raw node holds emitted text and nested nodes."
   (:require [clojure.string :as str]
             [squint.compiler.source-map :as sm]))
@@ -108,7 +109,9 @@
       :block-statement (do (f "{\n") (w (:body n)) (f "}"))
       :if-statement (do (f "if (") (w (:test n)) (f ") ") (w (:consequent n))
                         (when-let [alt (:alternate n)] (f " else ") (w alt)))
-      :variable-declaration (do (w (:kind n)) (f " ") (each (:declarations n)) (f ";\n"))
+      :variable-declaration (do (w (:kind n)) (f " ")
+                                (when-let [c (::leading-comment n)] (f c))
+                                (each (:declarations n)) (f ";\n"))
       :variable-declarator (do (w (:id n)) (f " = ") (w (:init n)))
       :assignment-expression (do (w (:left n)) (f " ") (f (:operator n)) (f " ") (w (:right n)))
       (:function-expression :arrow-function-expression) (write-function n out enter exit))))

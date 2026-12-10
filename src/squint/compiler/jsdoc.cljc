@@ -24,9 +24,9 @@
                       "js" (name tag)
                       nil))))
 
-(defn param-type
-  "Returns the TypeScript type of a parameter from its metadata m: the
-  :squint.compiler/jsdoc-type squint set, else the type named by its tag.
+(defn binding-type
+  "Returns the TypeScript type of a parameter or local from its metadata m:
+  the :squint.compiler/jsdoc-type that squint set, else the type its tag names.
   A :squint.compiler/jsdoc-type of nil means no type."
   [m]
   (if (contains? m :squint.compiler/jsdoc-type)
