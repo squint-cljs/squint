@@ -106,8 +106,8 @@
   "Returns the JSDoc comment with the type of the tagged binding sym under
   :jsdoc, or nil."
   [env sym]
-  (when-let [aliases (jsdoc/aliases env)]
-    (some-> (jsdoc/binding-type aliases (meta sym)) jsdoc/type-comment)))
+  (when (:jsdoc env)
+    (some-> (jsdoc/tag->type (jsdoc/aliases env) (jsdoc/binding-tag (meta sym))) jsdoc/type-comment)))
 
 (defn- emit-fields [env emit-fn fields]
   (when (seq fields)
@@ -144,7 +144,7 @@
 (defn- emit-object-fn [env emit-fn emit-params async-fn object-fn]
   (let [[fn-name sig & body] object-fn
         [this-arg & arglist] sig
-        [arglist & body] (maybe-destructured arglist body (jsdoc/aliases env))
+        [arglist & body] (maybe-destructured arglist body)
         env (update env :var->ident assoc 'super "super" this-arg (munge this-arg))
         [env params] (emit-params env arglist)
         mf (meta fn-name)
@@ -165,8 +165,8 @@
     (async-fn async?
               (fn []
                 (ast/raw
-                 (when-let [aliases (when-not set? (jsdoc/aliases env))]
-                   (jsdoc/fn-comment {:returns (jsdoc/tag->type aliases (or (:tag (meta sig)) (:tag mf)))}))
+                 (when (and (:jsdoc env) (not set?))
+                   (jsdoc/fn-comment {:returns (jsdoc/tag->type (jsdoc/aliases env) (or (:tag (meta sig)) (:tag mf)))}))
                  (when static?
                    "static ")
                  (when async?

@@ -6,13 +6,12 @@
             [squint.compiler.utils :refer [munge]]))
 
 (defn aliases
-  "Returns the type aliases of the current namespace, or nil without the :jsdoc
-  option. Each maps the alias of a JavaScript module, given with :as in
-  :require or :require-types, to the identifier its types are in scope as."
+  "Returns the type aliases of the current namespace, or nil if it has none.
+  Each maps the alias of a JavaScript module, given with :as in :require or
+  :require-types, to the identifier its types are in scope as."
   [env]
-  (when (:jsdoc env)
-    (let [st (some-> (:ns-state env) deref)]
-      (or (get-in st [(:current st) :jsdoc-aliases]) {}))))
+  (let [st (some-> (:ns-state env) deref)]
+    (get-in st [(:current st) :jsdoc-aliases])))
 
 (defn tag->type
   "Returns the TypeScript type named by tag, or nil if it names none. A string
@@ -36,14 +35,12 @@
                         :else (when-let [a (get aliases (symbol ns))]
                                 (str a "." (name tag))))))))
 
-(defn binding-type
-  "Returns the TypeScript type of a parameter or local from its metadata m:
-  the :squint.compiler/jsdoc-type that squint set, else the type its tag names.
-  A :squint.compiler/jsdoc-type of nil means no type."
-  [aliases m]
-  (if (contains? m :squint.compiler/jsdoc-type)
-    (:squint.compiler/jsdoc-type m)
-    (tag->type aliases (:tag m))))
+(defn binding-tag
+  "Returns the tag that types a parameter or local with metadata m under
+  :jsdoc: the :squint.compiler/jsdoc-tag squint set on a generated binding,
+  else its :tag."
+  [m]
+  (or (:squint.compiler/jsdoc-tag m) (:tag m)))
 
 (defn box-type
   "Returns the type of the box a dynamic var holds its value of type t in, or
@@ -80,20 +77,21 @@
                  (map-indexed vector params))))
 
 (defn signature-type
-  "Returns the type of a fn with call signatures sigs. A signature is a map
-  with :params, the fixed binding forms, :rest, the rest binding form or nil,
-  and :returns, the return tag. Each signature takes the type parameters
-  template. An untagged param or return is any."
-  [aliases template sigs]
-  (let [type-of (fn [p default] (or (tag->type aliases (:tag (meta p))) default))
+  "Returns the type of a fn with call signatures sigs, where type-of returns
+  the type a tag names, or nil. A signature is a map with :params, the fixed
+  binding forms, :rest, the rest binding form or nil, and :returns, the return
+  tag. Each signature takes the type parameters template. A param or return
+  whose tag names no type is any."
+  [type-of template sigs]
+  (let [param-type (fn [p default] (or (type-of (:tag (meta p))) default))
         tparams (when (seq template) (str "<" (str/join ", " template) ">"))
         call (fn [{:keys [params rest returns]}]
                (let [names (param-names (cond-> (vec params) rest (conj rest)))
-                     fixed (map (fn [n p] (str n ": " (type-of p "any"))) names params)
+                     fixed (map (fn [n p] (str n ": " (param-type p "any"))) names params)
                      ps (cond-> (vec fixed)
-                          rest (conj (str "..." (peek names) ": " (type-of rest "any[]"))))]
+                          rest (conj (str "..." (peek names) ": " (param-type rest "any[]"))))]
                  [(str tparams "(" (str/join ", " ps) ")")
-                  (or (tag->type aliases returns) "any")]))
+                  (or (type-of returns) "any")]))
         calls (map call sigs)]
     (if (= 1 (count calls))
       (let [[ps ret] (first calls)]

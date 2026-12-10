@@ -841,8 +841,8 @@
                           lhs (str renamed)
                           rhs (emit rhs (assoc env :var->ident var->ident))
                           tag (:tag rhs)
-                          t (when-let [aliases (jsdoc/aliases env)]
-                              (jsdoc/binding-type aliases vm))
+                          t (when (:jsdoc env)
+                              (jsdoc/tag->type (jsdoc/aliases env) (jsdoc/binding-tag vm)))
                           expr (ast/node (cond-> {:type :variable-declaration
                                                   :kind (if (or loop? top-level?
                                                                (:mutable vm))
@@ -965,9 +965,8 @@
                (ast/raw "({val: " init "})")
                init)
         ;; a defn's tag is the return type of its fn, not the var's type
-        aliases (jsdoc/aliases env)
-        t (when (and aliases (not (:squint.internal.fn/def (meta expr))))
-            (cond->> (jsdoc/binding-type aliases (meta name))
+        t (when (and (:jsdoc env) (not (:squint.internal.fn/def (meta expr))))
+            (cond->> (jsdoc/tag->type (jsdoc/aliases env) (jsdoc/binding-tag (meta name)))
               (dynamic-name? name) (jsdoc/box-type)))]
     (ast/raw
      (ast/node (cond-> {:type :variable-declaration
@@ -1567,7 +1566,7 @@
     (zipmap ks (map munge ks))))
 
 (defn gen-param [param gensym]
-  (let [m (select-keys (meta param) [:tag :squint.compiler/jsdoc-type])]
+  (let [m (select-keys (meta param) [:tag :squint.compiler/jsdoc-tag])]
     (cond-> (munge (gensym param))
       (seq m) (with-meta m))))
 
@@ -1607,8 +1606,8 @@
   "Emits the fn param x, a symbol or a destructuring map, with its JSDoc type
   under :jsdoc."
   [env x]
-  (let [t (when-let [aliases (jsdoc/aliases env)]
-            (jsdoc/binding-type aliases (meta x)))
+  (let [t (when (:jsdoc env)
+            (jsdoc/tag->type (jsdoc/aliases env) (jsdoc/binding-tag (meta x))))
         x (if (map? x)
             (destructured-map env x)
             x)]

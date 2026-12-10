@@ -19,10 +19,10 @@
 
 (defn maybe-destructured
   "Returns (params & body) with each destructuring param replaced by a gensym
-  that body destructures in a let. The gensym takes the param's JSDoc type,
-  with alias-qualified tags resolved through aliases, the result of
-  jsdoc/aliases. A keys-only map tagged ^js stays a JS destructuring pattern."
-  [params body aliases]
+  that body destructures in a let. The gensym takes the param's tag as its
+  :squint.compiler/jsdoc-tag. A keys-only map tagged ^js stays a JS
+  destructuring pattern."
+  [params body]
   (if (every? symbol? params)
     (cons params body)
     (loop [params params
@@ -42,9 +42,10 @@
               (recur (next params)
                      (conj new-params fparam)
                      lets)
-              ;; the gensym keeps the param's JSDoc type but not its tag, which would change how the let reads it
-              (let [gparam (with-meta (gensym "p__")
-                             {:squint.compiler/jsdoc-type (jsdoc/binding-type aliases (meta fparam))})]
+              ;; the gensym takes the param's tag as its JSDoc tag only, as a :tag would change how the let reads it
+              (let [tag (jsdoc/binding-tag (meta fparam))
+                    gparam (cond-> (gensym "p__")
+                             tag (with-meta {:squint.compiler/jsdoc-tag tag}))]
                 (recur (next params) (conj new-params gparam)
                        (-> lets (conj fparam) (conj gparam)))))))
         `(~new-params
@@ -52,20 +53,22 @@
             ~@body))))))
 
 (defn- nil-rest
-  "Returns rest-target with the JSDoc type of an impl's rest param: the impl
-  receives nil instead of an empty rest."
-  [aliases rest-target]
-  (if-let [t (jsdoc/tag->type aliases (:tag (meta rest-target)))]
-    (vary-meta rest-target assoc :squint.compiler/jsdoc-type (str t " | null"))
+  "Returns rest-target with the JSDoc tag of an impl's rest param under
+  :jsdoc: the impl receives nil instead of an empty rest."
+  [env rest-target]
+  (if-let [t (when (:jsdoc env)
+               (jsdoc/tag->type (jsdoc/aliases env) (:tag (meta rest-target))))]
+    (vary-meta rest-target assoc :squint.compiler/jsdoc-tag (str t " | null"))
     rest-target))
 
 (defn- facade-template
   "Returns the js* template of the IIFE that builds the facade of a fn with
   call signatures sigs. Under :jsdoc it casts the IIFE to the type of sigs,
   see jsdoc/signature-type."
-  [aliases template sigs]
-  (if aliases
-    (str (jsdoc/type-comment (jsdoc/signature-type aliases template sigs))
+  [env template sigs]
+  (if (:jsdoc env)
+    (str (jsdoc/type-comment
+          (jsdoc/signature-type (partial jsdoc/tag->type (jsdoc/aliases env)) template sigs))
          "(/* @__PURE__ */ ~{})")
     "/* @__PURE__ */ ~{}"))
 
@@ -73,19 +76,19 @@
 (def ^:private facade-fn-meta {:squint.compiler/jsdoc-this "any"})
 
 (defn- facade-param [sym]
-  (with-meta sym {:squint.compiler/jsdoc-type "any"}))
+  (with-meta sym {:squint.compiler/jsdoc-tag "any"}))
 
 (defn- facade-rest-param [sym]
-  (with-meta (symbol (str "..." sym)) {:squint.compiler/jsdoc-type "any[]"}))
+  (with-meta (symbol (str "..." sym)) {:squint.compiler/jsdoc-tag "any[]"}))
 
 (defn- stash-variadic
   "Returns the form that stashes the variadic impl under the
   squint$lang$variadic property of the facade f, for apply."
-  [aliases f impl]
-  `(cljs.core/unchecked-set ~(if aliases `(cljs.core/js* "/** @type {any} */ (~{})" ~f) f)
+  [env f impl]
+  `(cljs.core/unchecked-set ~(if (:jsdoc env) `(cljs.core/js* "/** @type {any} */ (~{})" ~f) f)
                             "squint$lang$variadic" ~impl))
 
-(defn- multi-arity-fn [name meta fdecl aliases]
+(defn- multi-arity-fn [name meta fdecl env]
   ;; native arity dispatch: each arity gets its own impl fn (which does its own
   ;; param destructuring); the facade switches on args.length and passes RAW
   ;; args through to the impl (splicing destructuring forms into the call would
@@ -113,7 +116,7 @@
                            :impl-sym (gensym "impl")
                            :fixed (if variadic? (subvec clean 0 (dec (count clean))) clean)
                            :rest (when variadic? (peek clean))
-                           :rest-target (when variadic? (nil-rest aliases (mark-rest-args (peek clean))))})) ; ADR 0008
+                           :rest-target (when variadic? (nil-rest env (mark-rest-args (peek clean))))})) ; ADR 0008
                       fdecl)
         variadic (first (filter :variadic? methods))
         maxfa (when variadic (count (:fixed variadic)))
@@ -139,13 +142,13 @@
                                  (if (zero? (.-length ~rest-sym)) nil ~rest-sym)))
                        `(throw (js/Error. (str "Invalid arity: " (.-length ~args-sym)))))]
     ;; the name is bound before the arity impls, like CLJS, so they see it as a local
-    `(cljs.core/js* ~(facade-template aliases template
+    `(cljs.core/js* ~(facade-template env template
                                       (map (fn [m]
                                              {:params (:fixed m)
                                               :rest (:rest m)
                                               :returns (:tag (:sig-meta m))})
                                            methods))
-       (let [~(with-meta name {:mutable true :squint.compiler/jsdoc-type "any"}) nil
+       (let [~(with-meta name {:mutable true :squint.compiler/jsdoc-tag "any"}) nil
              ~@impl-binds]
          (set! ~name ~(with-meta
                         `(fn [~(facade-rest-param args-sym)]
@@ -155,24 +158,24 @@
                                ~default-case)))
                         facade-fn-meta))
          ~@(when variadic
-             [(stash-variadic aliases name (:impl-sym variadic))])
+             [(stash-variadic env name (:impl-sym variadic))])
          ~name))))
 
 (defn- variadic-fn? [fdecl]
   (and (= 1 (count fdecl))
        (some '#{&} (ffirst fdecl))))
 
-(defn- variadic-fn [name meta [[arglist & body] :as _fdecl] aliases]
+(defn- variadic-fn [name meta [[arglist & body] :as _fdecl] env]
   (let [async (:async meta)
         gen (:gen meta)
         returns (or (:tag (clojure.core/meta arglist)) (::returns meta))
         template (::template meta)
         ;; no-rename so the recursive self-reference from impl resolves
         name (with-meta (munge (or name (gensym "f")))
-               {:squint.compiler/no-rename true :squint.compiler/jsdoc-type "any" :async async :gen gen})
+               {:squint.compiler/no-rename true :squint.compiler/jsdoc-tag "any" :async async :gen gen})
         sig (vec (remove '#{&} arglist))
         fixed (subvec sig 0 (dec (count sig)))
-        rest-target (nil-rest aliases (mark-rest-args (peek sig))) ; ADR 0008
+        rest-target (nil-rest env (mark-rest-args (peek sig))) ; ADR 0008
         ;; the facade takes plain params and passes them through; impl does any
         ;; destructuring. Splicing the fixed params (which may be destructuring
         ;; forms) into the impl CALL would emit them as literals, not values.
@@ -186,7 +189,7 @@
     ;; (lazy, no spread). empty rest -> nil (CLJS-compat). @__PURE__ keeps the def
     ;; droppable when unused. only impl carries :async/:gen (it holds the
     ;; body/yields); the facade is a plain fn returning impl's result.
-    `(cljs.core/js* ~(facade-template aliases template
+    `(cljs.core/js* ~(facade-template env template
                                       [{:params fixed :rest (peek sig) :returns returns}])
        (let [~impl ~(with-meta `(fn ~(cond-> (conj fixed rest-target)
                                        returns (with-meta {:tag returns}))
@@ -198,7 +201,7 @@
                            (.call ~impl self# ~@fixed-syms
                                   (if (zero? (.-length ~rest-sym)) nil ~rest-sym))))
                       facade-fn-meta)]
-         ~(stash-variadic aliases name impl)
+         ~(stash-variadic env name impl)
          ~name))))
 
 (defn core-fn
@@ -247,7 +250,7 @@
                                (concat (map (fn* [c] `(assert ~c)) pre)
                                        body)
                                body)]
-                    (maybe-destructured params body (jsdoc/aliases &env))))
+                    (maybe-destructured params body)))
         m (meta name)
         mf (merge (meta &form) (meta (first &form)))
         async? (:async mf)
@@ -262,9 +265,9 @@
         new-sigs (map psig sigs)]
     (cond
       (< 1 (count sigs))
-      (multi-arity-fn name facade-meta sigs (jsdoc/aliases &env))
+      (multi-arity-fn name facade-meta sigs &env)
       (variadic-fn? sigs)
-      (variadic-fn name facade-meta sigs (jsdoc/aliases &env))
+      (variadic-fn name facade-meta sigs &env)
       :else
       (with-meta
         (if name

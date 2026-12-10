@@ -803,7 +803,7 @@
       (if-not (symbol? x*)
         (let [obj-sym (with-meta (gensym)
                         ;; the tag is inferred: JSDoc types the param any
-                        {:tag tag :squint.compiler/jsdoc-type "any"})
+                        {:tag tag :squint.compiler/jsdoc-tag "any"})
               [params args kvs] (lift-args xs)]
           (with-meta `(^:=> (fn [~obj-sym ~@params]
                               (assoc! ~obj-sym ~@kvs)) ~x ~@args)
@@ -861,7 +861,7 @@
                not-found)
          (let [obj-sym (with-meta (gensym)
                          ;; the tag is inferred: JSDoc types the param any
-                         {:tag tag :squint.compiler/jsdoc-type "any"})
+                         {:tag tag :squint.compiler/jsdoc-tag "any"})
                key-sym (gensym)
                [params args [not-found]] (lift-args [not-found])]
            `(^:=> (fn [~obj-sym ~key-sym ~@params]
