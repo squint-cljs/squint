@@ -541,9 +541,9 @@ npx squint check
 src/app.cljs:5:1 - error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
 ```
 
-A symbol tag names a type, such as `^number`, `^string` or `^js/HTMLElement`. A type with `<>`, `|`, `{}` or `[]` is written as a string tag, such as `^"Array<number>"`. Squint's own tags `^array`, `^set` and `^object` become `any[]`, `Set<any>` and `Record<string, any>`, and `^js` and `^coll` emit no type. An untagged form gets no type.
+A symbol tag names a type, such as `^number`, `^string` or `^js/HTMLElement`. A type with `<>`, `|`, `{}` or `[]` is written as a string tag, such as `^"Array<number>"`. Squint's own tags `^array`, `^set` and `^object` become `any[]`, `Set<any>` and `Record<string, any>`, and `^js`, `^coll` and the ClojureScript tags `^clj`, `^not-native`, `^seq`, `^clj-nil` and `^ignore` emit no type. A JVM hint such as `^long` names no TypeScript type, so in a `.cljc` file it goes in a reader conditional: `^#?(:clj long :cljs number) x`. An untagged form gets no type.
 
-A tag on a function's name declares its return type. A tag on an argument vector declares the return type of that arity in particular. An async function returns a promise, so its tag is a type such as `^"Promise<number>"`. `:template` on the name declares type parameters:
+A tag on a function's name declares its return type. A tag on an argument vector declares the return type of that arity in particular. An async function returns a promise and a generator function a generator, so their tags are types such as `^"Promise<number>"` and `^"Generator<number>"`. `:template` on the name declares type parameters:
 
 ```clojure
 (defn ^{:template [T]} ^T ident [^T x] x)

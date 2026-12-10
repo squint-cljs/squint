@@ -5,25 +5,24 @@
   (:require [clojure.string :as str]
             [squint.compiler.utils :refer [munge]]))
 
-;; Tags squint reads as value types. js and coll name no TypeScript type.
-(def ^:private squint-tag-types
-  '{js nil
-    coll nil
-    array "any[]"
-    set "Set<any>"
-    object "Record<string, any>"})
-
 (defn tag->type
   "Returns the TypeScript type named by tag, or nil if it names none. A string
-  tag is a type written out, e.g. \"Array<number>\"."
+  tag is a type written out, e.g. \"Array<number>\". Squint's own tags array,
+  set and object name a fixed type, and js, coll and the ClojureScript tags
+  clj, not-native, seq, clj-nil and ignore name none."
   [tag]
   (cond
     (string? tag) tag
-    (contains? squint-tag-types tag) (squint-tag-types tag)
-    (symbol? tag) (case (namespace tag)
-                    nil (str tag)
-                    "js" (name tag)
-                    nil)))
+    (symbol? tag) (case tag
+                    array "any[]"
+                    set "Set<any>"
+                    object "Record<string, any>"
+                    (js coll) nil
+                    (clj not-native seq clj-nil ignore) nil
+                    (case (namespace tag)
+                      nil (str tag)
+                      "js" (name tag)
+                      nil))))
 
 (defn param-type
   "Returns the TypeScript type of a parameter from its metadata m: the
