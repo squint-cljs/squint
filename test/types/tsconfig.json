@@ -8,8 +8,7 @@
     "lib": ["es2022", "dom"],
     "module": "nodenext",
     "moduleResolution": "nodenext",
-    "types": [],
-    "paths": {"squint-cljs/core.js": ["./core.d.ts"]}
+    "types": []
   },
   "include": ["*.mjs"]
 }

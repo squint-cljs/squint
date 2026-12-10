@@ -10,6 +10,7 @@
 - [#1090](https://github.com/squint-cljs/squint/issues/1090): `:require-types` in `ns` imports the types of a JavaScript module under `:jsdoc`, and a tag qualified with the alias of a JavaScript module names one of its types, e.g. `^t/User`
 - [#1090](https://github.com/squint-cljs/squint/issues/1090): `:jsdoc` types the tagged fields, constructor and method parameters and method return values of a `defclass`
 - [#1090](https://github.com/squint-cljs/squint/issues/1090): under `:jsdoc` a tag on a call, an interop form, an operator or an awaited value, e.g. `^number (get m :a)`, casts its value to that type
+- add TypeScript declarations for the core, string, set, walk and math libraries, so `tsc --checkJs` checks calls into them
 
 ## 0.16.218
 

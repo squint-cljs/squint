@@ -21,7 +21,7 @@
          -dev             {:depends [watch serve-playground]}
          test:node        {:doc  "Run tests in Node.js"
                            :task (t/test-squint)}
-         test:types       {:doc  "Type-check the type tests in test/types, compiled with :jsdoc (needs a built lib/)"
+         test:types       {:doc  "Type-check the type tests in test/types, compiled with :jsdoc, and the untyped code in test/types/untyped against the declarations (needs a built lib/)"
                            :task (t/test-types {})}
          test:bb          {:doc         "Run tests in bb"
                            :extra-deps  {this/project {:local/root "."}}

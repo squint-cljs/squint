@@ -528,6 +528,8 @@ return (1 + x);
 };
 ```
 
+Squint's core library ships TypeScript declarations, so `tsc` also checks calls into it and types the locals that map destructuring binds.
+
 Squint also annotates the code it generates around functions, `assoc`, `assoc!` and `get`, so `tsc --strict` accepts that code.
 
 `squint check` runs the project's `tsc` over the compiled JavaScript, and uses the source maps to report each diagnostic at its `.cljs` location. The project's `tsconfig.json` sets `allowJs` and `checkJs` and includes the compiled files:

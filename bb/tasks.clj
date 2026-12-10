@@ -308,9 +308,11 @@
           (fs/delete f))))))
 
 (defn test-types
-  "Type-checks the type tests in test/types, compiled with :jsdoc."
+  "Type-checks the type tests in test/types, compiled with :jsdoc, and the
+  untyped code in test/types/untyped against the .d.ts declarations."
   [_]
-  (check-compiled "test/types" "--jsdoc"))
+  (check-compiled "test/types" "--jsdoc")
+  (check-compiled "test/types/untyped"))
 
 (defn test-squint []
   (fs/create-dirs ".work")

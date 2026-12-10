@@ -5,7 +5,9 @@
   "version": "0.16.218",
   "files": [
     "core.js",
+    "core.d.ts",
     "src/squint/core.js",
+    "src/squint/core.d.ts",
     "string.js",
     "src/squint/string.js",
     "src/squint/set.js",
