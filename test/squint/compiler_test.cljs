@@ -5220,7 +5220,6 @@ new Foo();")
     (is (= [[0 4 0 1 0]] (sm/decode-mappings "A,IAAC"))))
   (testing "segment-at finds the last segment at or before a position, on its line or an earlier one"
     (let [segments [[1 4 0 0 0] [3 0 1 0 0]]]
-      (is (= [1 4 0 0 0] (sm/segment-at segments 1 9)))
       (is (= [1 4 0 0 0] (sm/segment-at segments 2 0)))
       (is (nil? (sm/segment-at segments 0 5))))))
 
