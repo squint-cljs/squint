@@ -5218,18 +5218,17 @@ new Foo();")
 (deftest jsdoc-test
   (is (str/includes? (jsdoc! "(defn ^number inc2 [^number x] (+ 1 x))")
                      "var inc2 = /** @returns {number} */ function (/** @type {number} */ x) {"))
-  (is (str/includes? (jsdoc! "(defn greet [^\"{name: string}\" {:keys [name]}] name)")
-                     "var greet = function (/** @type {{name: string}} */ {name}) {"))
+  (is (= "x" (jsv! "(defn f [^\"{'first-name': string}\" {:keys [first-name]}] first-name) (f {:first-name \"x\"})" {:jsdoc true})))
   (is (str/includes? (jsdoc! "(defn f [^array a ^set s ^object o ^js j] a)")
                      "function (/** @type {any[]} */ a, /** @type {Set<any>} */ s, /** @type {Record<string, any>} */ o, j) {"))
+  (is (re-find #"function \(/\*\* @type \{\{a: number\}\} \*/ p__\d+\)" (jsdoc! "(defn f [^\"{a: number}\" {:keys [a]}] a)")))
   (is (not (str/includes? (jss! "(defn ^number inc2 [^number x] (+ 1 x))") "/**"))))
 
 (deftest jsdoc-arities-test
   (is (str/includes? (jsdoc! "(defn ^number multi ([^number a] a) (^string [^number a ^number b] (str a b)))")
                      "var multi = /** @type {{(a: number): number; (a: number, b: number): string}} */ (/* @__PURE__ */ (() => {"))
   (is (str/includes? (jsdoc! "(defn ^number sum [^number x & ^\"number[]\" xs] (apply + x xs))")
-                     "var sum = /** @type {(x: number, ...xs: number[]) => number} */ (/* @__PURE__ */ (() => {"))
-  (is (= 2 (jsv! "(defn f [& ^\"any[]\" {:keys [a]}] a) (f :a 2)" {:jsdoc true}))))
+                     "var sum = /** @type {(x: number, ...xs: number[]) => number} */ (/* @__PURE__ */ (() => {")))
 
 (deftest jsdoc-wrappers-test
   (is (re-find #"\(\(/\*\* @type \{any\} \*/ G__\d+\)=>" (jsdoc! "(def m (assoc {:a (f)} :a 2))")))

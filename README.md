@@ -556,13 +556,6 @@ A multi-arity or variadic function has a call signature for each arity, so `tsc`
   (if (nil? xs) x (apply + x xs)))
 ```
 
-A keys-only map parameter with a string tag compiles to a JavaScript destructuring pattern, like one tagged `^js`, so that `tsc` types its locals:
-
-```clojure
-(defn greet [^"{name: string, age: number}" {:keys [name age]}]
-  (str name " is " age))
-```
-
 ## Svelte
 
 A svelte pre-processor for squint can be found [here](https://github.com/jruz/svelte-preprocess-cljs).

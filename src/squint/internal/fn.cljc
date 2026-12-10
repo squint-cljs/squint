@@ -19,41 +19,36 @@
 
 (defn maybe-destructured
   "Returns (params & body) with each destructuring param replaced by a gensym
-  that body destructures in a let. A keys-only map tagged ^js stays a JS
-  destructuring pattern. Under :jsdoc so does one with a string tag, a
-  TypeScript type for the pattern, unless it takes rest args."
-  ([params body] (maybe-destructured params body false))
-  ([params body jsdoc?]
-   (if (every? symbol? params)
-     (cons params body)
-     (loop [params params
-            new-params (with-meta [] (meta params))
-            lets []]
-       (if params
-         (if (symbol? (first params))
-           (recur (next params) (conj new-params (first params)) lets)
-           (let [fparam (first params)]
-             (if (and (map? fparam)
-                      (let [m (meta fparam)]
-                        (and (not (:as fparam))
-                             (or (:js m)
-                                 (= 'js (:tag m))
-                                 (and jsdoc? (string? (:tag m))
-                                      ;; rest args destructure as a map
-                                      (not (:squint.internal.destructure/rest-args m))))
-                             (:keys fparam)
-                             (empty? (dissoc fparam :keys)))))
-               (recur (next params)
-                      (conj new-params fparam)
-                      lets)
-               ;; the gensym keeps the param's JSDoc type but not its tag, which would change how the let reads it
-               (let [gparam (with-meta (gensym "p__")
-                              {:squint.compiler/jsdoc-type (jsdoc/param-type (meta fparam))})]
-                 (recur (next params) (conj new-params gparam)
-                        (-> lets (conj fparam) (conj gparam)))))))
-         `(~new-params
-           (let ~lets
-             ~@body)))))))
+  that body destructures in a let. The gensym takes the param's JSDoc type. A
+  keys-only map tagged ^js stays a JS destructuring pattern."
+  [params body]
+  (if (every? symbol? params)
+    (cons params body)
+    (loop [params params
+           new-params (with-meta [] (meta params))
+           lets []]
+      (if params
+        (if (symbol? (first params))
+          (recur (next params) (conj new-params (first params)) lets)
+          (let [fparam (first params)]
+            (if (and (map? fparam)
+                     (let [m (meta fparam)]
+                       (and (not (:as fparam))
+                            (or (:js m)
+                                (= 'js (:tag m)))
+                            (:keys fparam)
+                            (empty? (dissoc fparam :keys)))))
+              (recur (next params)
+                     (conj new-params fparam)
+                     lets)
+              ;; the gensym keeps the param's JSDoc type but not its tag, which would change how the let reads it
+              (let [gparam (with-meta (gensym "p__")
+                             {:squint.compiler/jsdoc-type (jsdoc/param-type (meta fparam))})]
+                (recur (next params) (conj new-params gparam)
+                       (-> lets (conj fparam) (conj gparam)))))))
+        `(~new-params
+          (let ~lets
+            ~@body))))))
 
 (defn- nil-rest
   "Returns rest-target with the JSDoc type of an impl's rest param: the impl
@@ -251,7 +246,7 @@
                                (concat (map (fn* [c] `(assert ~c)) pre)
                                        body)
                                body)]
-                    (maybe-destructured params body (:jsdoc &env))))
+                    (maybe-destructured params body)))
         m (meta name)
         mf (merge (meta &form) (meta (first &form)))
         async? (:async mf)
