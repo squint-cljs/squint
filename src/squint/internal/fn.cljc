@@ -144,7 +144,7 @@
                                               :rest (:rest m)
                                               :returns (:tag (:sig-meta m))})
                                            methods))
-       (let [~(vary-meta name assoc :mutable true) nil
+       (let [~(with-meta name {:mutable true}) nil
              ~@impl-binds]
          (set! ~name ~(with-meta
                         `(fn [~(facade-rest-param args-sym)]

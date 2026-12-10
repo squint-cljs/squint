@@ -5228,6 +5228,7 @@ new Foo();")
 (deftest jsdoc-arities-test
   (is (str/includes? (jsdoc! "(defn ^number multi ([^number a] a) (^string [^number a ^number b] (str a b)))")
                      "var multi = /** @type {{(a: number): number; (a: number, b: number): string}} */ (/* @__PURE__ */ (() => {"))
+  (is (re-find #"let multi_\d+ = null;" (jsdoc! "(def f (fn ^number multi ([^number x] x) ([^number x _y] x)))")))
   (is (str/includes? (jsdoc! "(defn ^number sum [^number x & ^\"number[]\" xs] (apply + x xs))")
                      "var sum = /** @type {(x: number, ...xs: number[]) => number} */ (/* @__PURE__ */ (() => {")))
 
