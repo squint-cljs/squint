@@ -1313,24 +1313,23 @@
 
 (defn process-require-types-clause
   "Processes a libspec of :require-types, a JavaScript module and the alias
-  that a tag names its types with. Under :jsdoc it emits a JSDoc @import of the
-  module's types. It imports nothing at runtime."
+  that a tag names its types with. It checks the libspec, emits a JSDoc @import
+  of the module's types and imports nothing at runtime."
   [env libspec]
-  (let [[libname & {:keys [as]}] libspec]
+  (let [[libname & {:keys [as]}] (when (sequential? libspec) libspec)]
     (when-not (and (string? libname) (symbol? as))
       (throw (ex-info (str ":require-types takes a JavaScript module and an alias, e.g. [\"./types.js\" :as t], not "
                            (pr-str libspec))
                       {:libspec libspec})))
-    (when (:jsdoc env)
-      (let [type-ns (alias-munge (munge as))]
-        (when-not (:elide-imports env)
-          (some-> (:imports env)
-                  (swap! str (format "/** @import * as %s from '%s' */\n"
-                                     type-ns (resolve-ns env libname)))))
-        (swap! (:ns-state env)
-               (fn [ns-state]
-                 (update-in ns-state [(:current ns-state) :jsdoc-aliases] (fnil assoc {})
-                            as type-ns)))))))
+    (let [type-ns (alias-munge (munge as))]
+      (when-not (:elide-imports env)
+        (some-> (:imports env)
+                (swap! str (format "/** @import * as %s from '%s' */\n"
+                                   type-ns (resolve-ns env libname)))))
+      (swap! (:ns-state env)
+             (fn [ns-state]
+               (update-in ns-state [(:current ns-state) :jsdoc-aliases] (fnil assoc {})
+                          as type-ns))))))
 
 (defn process-require-global-clause [env libspec]
   ;; :require-global [maplibregl.Map :as Map] binds a global (loaded via a script
@@ -1429,7 +1428,7 @@
                  (str acc (str/join "" (map #(process-require-clause env name %) exprs)))
                  (= :require-global k)
                  (str acc (str/join "" (map #(process-require-global-clause env %) exprs)))
-                 (= :require-types k)
+                 (and (:jsdoc env) (= :require-types k))
                  (do (run! #(process-require-types-clause env %) exprs)
                      acc)
                  (= :refer-global k)

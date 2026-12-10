@@ -5253,7 +5253,9 @@ new Foo();")
     (is (str/includes? (jsdoc! "(ns a (:require [\"./db.js\" :as db])) (defn f [^db/Row r] r)")
                        "function (/** @type {db.Row} */ r)")))
   (testing ":require-types takes a JavaScript module and an alias"
-    (is (thrown? js/Error (jss! "(ns a (:require-types [\"./types.js\"]))")))))
+    (is (thrown? js/Error (jsdoc! "(ns a (:require-types [\"./types.js\"]))"))))
+  (testing "without :jsdoc squint ignores :require-types"
+    (is (string? (jss! "(ns a (:require-types [\"./types.js\"]))")))))
 
 (deftest source-map-decode-test
   (testing "decode-mappings inverts encode"

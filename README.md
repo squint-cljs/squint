@@ -575,6 +575,8 @@ A tag on a `def` declares the type of the var. A dynamic var holds its value in 
 (defn greet [^t/User user] (.-name user))
 ```
 
+ClojureScript and shadow-cljs reject `:require-types` and clj-kondo warns about it, so in a `.cljc` file it goes in a reader conditional: `#?(:squint (:require-types ["./types.js" :as t]))`.
+
 ## Svelte
 
 A svelte pre-processor for squint can be found [here](https://github.com/jruz/svelte-preprocess-cljs).
