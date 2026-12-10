@@ -2,6 +2,10 @@
 
 [Squint](https://github.com/squint-cljs/squint): Light-weight ClojureScript dialect
 
+## Unreleased
+
+- a `defclass` setter emits its body as statements instead of returning its value, which `tsc` reports as an error
+
 ## 0.16.217
 
 - Fix a JS reserved word after the alias of a string require or `:require-global` getting a `$` suffix: `cy/default` with `["cytoscape" :as cy]` emits `cy.default`

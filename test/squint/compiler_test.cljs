@@ -3600,6 +3600,7 @@ globalThis.foo.fs = fs;")))))
   (testing "getters and setters"
     (is (str/includes? (jss! "(defclass A Object (^:get x [this] 1))") "get x("))
     (is (str/includes? (jss! "(defclass A Object (^:set x [this v] v))") "set x("))
+    (is (not (str/includes? (jss! "(defclass A Object (^:set x [this v] v))") "return")))
     (is (str/includes? (jss! "(defclass A Object (^:static ^:get x [this] 1))") "static get x("))
     (is (= 6 (jsv! "(defclass A (field -y 3) (constructor [this]) Object (^:get doubled [this] (* 2 -y)))
                     (.-doubled (new A))")))
