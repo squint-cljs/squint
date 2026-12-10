@@ -12,6 +12,11 @@
   (js* "// @ts-expect-error: Profile has no email")
   (get m :email))
 
+;; a lookup without a not-found keeps nil where a type is expected
+(defn ^string returned-lookup [^t/Profile m]
+  (js* "// @ts-expect-error: nick may be missing")
+  (get m :nick))
+
 (defn changes [^t/Profile m]
   (e/same ^t/Profile (e/type) (assoc m :age 41))
   (e/same ^"{name: string, age: number, nick?: string, address?: {city: string, zip?: string}, admin: boolean}" (e/type) (assoc m :admin true))

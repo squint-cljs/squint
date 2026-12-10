@@ -28,7 +28,7 @@ type Truthy<T> = Exclude<T, Nil | false>;
 
 type Simplify<T> = { [P in keyof T]: T[P] } & {};
 
-/** T, without letting an argument of this type drive inference (NoInfer before TypeScript 5.4). */
+/** T, without letting an argument or an expected result of this type drive inference (NoInfer before TypeScript 5.4). */
 type Uninferred<T> = [T][T extends any ? 0 : never];
 
 /** The element type of T as squint iterates it (see `iterable`): an object seqs as [key, value] entries, nil as nothing. */
@@ -695,12 +695,12 @@ export function satisfies_QMARK_(protocol: Protocol | symbol, x: unknown): boole
  * access would be. An array index with a nil or omitted not-found is typed as
  * present, which is unsound like TypeScript's indexed access.
  */
-export function get<T, K, D = undefined>(coll: T, key: K & KeyCheck<T, K>, otherwise?: D): Lookup<T, K, D>;
+export function get<T, K, D = undefined>(coll: T, key: K & KeyCheck<T, K>, otherwise?: D): Lookup<T, K, Uninferred<D>>;
 
 /** Like (get m k), but throws when the key is missing. */
 export function req_BANG_<T, const K>(m: T, k: K & KeyCheck<T, K>): Exclude<Lookup<T, K>, undefined>;
 
-export function get_in<T, const P extends readonly unknown[], D = undefined>(m: T, path: P, otherwise?: D): GetIn<T, P, D>;
+export function get_in<T, const P extends readonly unknown[], D = undefined>(m: T, path: P, otherwise?: D): GetIn<T, P, Uninferred<D>>;
 
 export function assoc<T, const K, V>(m: T, k: K, v: V): Assoc<T, K, V>;
 export function assoc<T, const K1, V1, const K2, V2>(m: T, k1: K1, v1: V1, k2: K2, v2: V2): Assoc<Assoc<T, K1, V1>, K2, V2>;
