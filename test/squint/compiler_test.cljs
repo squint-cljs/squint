@@ -5239,6 +5239,9 @@ new Foo();")
 (deftest jsdoc-let-test
   (is (re-find #"const /\*\* @type \{number\} \*/ a_\d+ = " (jsdoc! "(defn f [m] (let [{:keys [^number a]} m] a))"))))
 
+(deftest jsdoc-def-test
+  (is (str/includes? (jsdoc! "(def ^\"string[]\" names [])") "var /** @type {string[]} */ names = [];")))
+
 (deftest source-map-decode-test
   (testing "decode-mappings inverts encode"
     (let [segments [[0 0 0 0 0] [0 7 3 2 0] [2 40 2 3 1]]]

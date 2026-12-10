@@ -951,6 +951,11 @@
   (let [munged (str (munge* name))]
     (get-in @(:ns-state env) [(current-ns env) :var-renames munged] munged)))
 
+(defn fn-form?
+  "True if form is a fn or fn* form."
+  [form]
+  (and (seq? form) (symbol? (first form)) (contains? #{"fn" "fn*"} (name (first form)))))
+
 (defn emit-var [[name ?doc ?expr :as expr] _skip-var? env]
   (let [expr (if (= 3 (count expr))
                ?expr ?doc)
@@ -962,11 +967,16 @@
         ;; Cherry boxes user dynvars the same way.
         init (if (dynamic-name? name)
                (ast/raw "({val: " init "})")
-               init)]
+               init)
+        ;; on a def of a fn, such as a defn, the tag is the return type
+        t (when (and (:jsdoc env) (not (fn-form? expr)))
+            (cond->> (jsdoc/binding-type (meta name))
+              (dynamic-name? name) (jsdoc/box-type)))]
     (ast/raw
-     (ast/node {:type :variable-declaration
-                :kind "var"
-                :declarations [(ast/node {:type :variable-declarator :id ident :init init})]})
+     (ast/node (cond-> {:type :variable-declaration
+                        :kind "var"
+                        :declarations [(ast/node {:type :variable-declarator :id ident :init init})]}
+                 t (assoc ::ast/leading-comment (jsdoc/type-comment t))))
          (when (:repl env)
            (emit-return (str "globalThis."
                             (when (current-ns env)

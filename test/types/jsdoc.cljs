@@ -23,3 +23,9 @@
   (.toUpperCase (ident 1))
   (js* "// @ts-expect-error: multi takes one or two arguments")
   (multi 1 2 3))
+
+(def ^:dynamic ^number *depth* (js/JSON.parse "0"))
+
+(defn vars []
+  (js* "// @ts-expect-error: *depth* is a number")
+  (set! *depth* "a"))

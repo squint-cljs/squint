@@ -33,6 +33,12 @@
     (:squint.compiler/jsdoc-type m)
     (tag->type (:tag m))))
 
+(defn box-type
+  "Returns the type of the box a dynamic var holds its value of type t in, or
+  nil if t is nil."
+  [t]
+  (when t (str "{val: " t "}")))
+
 (defn type-comment
   "Returns the comment that gives the expression or parameter after it type t."
   [t]

@@ -564,6 +564,8 @@ A tag on a `let` or `loop` binding, or on a key of a destructured map, declares 
   (str name n))
 ```
 
+A tag on a `def` declares the type of the var. A dynamic var holds its value in a box, so `(def ^number *depth* 0)` has the type `{val: number}`.
+
 ## Svelte
 
 A svelte pre-processor for squint can be found [here](https://github.com/jruz/svelte-preprocess-cljs).
