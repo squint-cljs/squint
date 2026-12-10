@@ -295,6 +295,23 @@
       ;; (run-tests 'synthetic.ns) macro must compile to a string lookup
       (assert (str/includes? out "Testing synthetic.ns") out))))
 
+(defn- check-compiled
+  "Compiles the .cljs files in dir with the compile options opts, type-checks
+  the output with the tsconfig.json in dir, and deletes the output."
+  [dir & opts]
+  (let [sources (map fs/file-name (fs/glob dir "*.cljs"))]
+    (apply shell {:dir dir} "node" (str (fs/absolutize "node_cli.js")) "compile" (concat opts sources))
+    (try
+      (shell "npx tsc -p" dir)
+      (finally
+        (doseq [f (fs/glob dir "*.mjs")]
+          (fs/delete f))))))
+
+(defn test-types
+  "Type-checks the type tests in test/types, compiled with :jsdoc."
+  [_]
+  (check-compiled "test/types" "--jsdoc"))
+
 (defn test-squint []
   (fs/create-dirs ".work")
   (spit ".work/config-merge.edn" (shadow-extra-test-config))
@@ -307,7 +324,8 @@
   (compile-time-tests/run-tests {})
   (test-project {})
   (test-run {})
-  (test-cljs-test {}))
+  (test-cljs-test {})
+  (test-types {}))
 
 (defn clojure-mode-test []
   (let [dir "libtests"]

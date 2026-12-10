@@ -1,7 +1,8 @@
 (ns squint.compiler.js-ast
   "ESTree-shaped JS AST nodes, and code generation with source maps.
   A node is a map with a kebab-case :type keyword and kebab-case ESTree fields.
-  Namespaced keys are printer hints outside ESTree.
+  Namespaced keys are printer hints outside ESTree, e.g. ::leading-comment, a
+  comment printed before a function.
   A :raw node holds emitted text and nested nodes."
   (:require [clojure.string :as str]
             [squint.compiler.source-map :as sm]))
@@ -68,6 +69,7 @@
         params! #(do (f "(") (write-each params ", " out enter exit) (f ")"))
         stmts (:body body)
         body! #(if expression (w body) (do (f " {\n") (w stmts) (f "\n}")))]
+    (when-let [c (::leading-comment n)] (f c))
     (when async (f "async "))
     (cond
       (::iife n)

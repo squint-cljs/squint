@@ -1,0 +1,16 @@
+(ns jsdoc
+  "Checks that tsc reads a JSDoc comment at each position squint emits one
+  under :jsdoc. A value whose type tsc would infer comes from js/JSON.parse,
+  which returns any, so each check depends on its comment.")
+
+(defn ^number parse [^string s] (js/JSON.parse s))
+
+(defn ^{:template [T]} ident [^T x] x)
+
+(defn functions []
+  (js* "// @ts-expect-error: parse takes a string")
+  (parse 1)
+  (js* "// @ts-expect-error: parse returns a number")
+  (.toUpperCase (parse "1"))
+  (js* "// @ts-expect-error: ident returns its argument's type")
+  (.toUpperCase (ident 1)))

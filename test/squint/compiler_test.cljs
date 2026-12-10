@@ -5212,6 +5212,18 @@ new Foo();")
     (is (= ["m.cljs"] (vec (.-sources m))))
     (is (str/includes? (.-mappings m) ";"))))
 
+(defn- jsdoc! [src]
+  (jss! src {:jsdoc true}))
+
+(deftest jsdoc-test
+  (is (str/includes? (jsdoc! "(defn ^number inc2 [^number x] (+ 1 x))")
+                     "var inc2 = /** @returns {number} */ function (/** @type {number} */ x) {"))
+  (is (str/includes? (jsdoc! "(defn greet [^\"{name: string}\" {:keys [name]}] name)")
+                     "var greet = function (/** @type {{name: string}} */ {name}) {"))
+  (is (str/includes? (jsdoc! "(defn f [^array a ^set s ^object o ^js j] a)")
+                     "function (/** @type {any[]} */ a, /** @type {Set<any>} */ s, /** @type {Record<string, any>} */ o, j) {"))
+  (is (not (str/includes? (jss! "(defn ^number inc2 [^number x] (+ 1 x))") "/**"))))
+
 (deftest source-map-decode-test
   (testing "decode-mappings inverts encode"
     (let [segments [[0 0 0 0 0] [0 7 3 2 0] [2 40 2 3 1]]]

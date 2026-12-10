@@ -460,6 +460,7 @@ In `squint.edn` you can describe the following options:
   which defaults to the project root directory.
 - `:source-map`: write a `.map` file next to each compiled file. Defaults to
   `true` for `squint watch` and `false` for `squint compile`.
+- `:jsdoc`: emit JSDoc types from type tags, see [Type checking](#type-checking).
 - `:deps`: a map of dependencies from the Clojure ecosystem, in the same format
   as `deps.edn`. Only `:git/url` (with `:git/sha`) and `:local/root` libraries
   are supported, no jars yet. Their source directories are resolved via the
@@ -515,6 +516,18 @@ To build a source map for JavaScript compiled in memory, see
 
 ## Type checking
 
+With `--jsdoc` (`:jsdoc true` in `squint.edn`, or the `:jsdoc` option of `compile-string`), squint emits JSDoc comments from type tags, which `tsc --allowJs --checkJs` checks:
+
+```clojure
+(defn ^number inc2 [^number x] (+ 1 x))
+```
+
+```js
+var inc2 = /** @returns {number} */ function (/** @type {number} */ x) {
+return (1 + x);
+};
+```
+
 `squint check` runs the project's `tsc` over the compiled JavaScript, and uses the source maps to report each diagnostic at its `.cljs` location. The project's `tsconfig.json` sets `allowJs` and `checkJs` and includes the compiled files:
 
 ```bash
@@ -524,6 +537,21 @@ npx squint check
 
 ```
 src/app.cljs:5:1 - error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
+```
+
+A symbol tag names a type, such as `^number`, `^string` or `^js/HTMLElement`. A type with `<>`, `|`, `{}` or `[]` is written as a string tag, such as `^"Array<number>"`. Squint's own tags `^array`, `^set` and `^object` become `any[]`, `Set<any>` and `Record<string, any>`, and `^js` and `^coll` emit no type. An untagged form gets no type.
+
+A tag on a function's name declares its return type. A tag on an argument vector declares the return type of that arity in particular. An async function returns a promise, so its tag is a type such as `^"Promise<number>"`. `:template` on the name declares type parameters:
+
+```clojure
+(defn ^{:template [T]} ^T ident [^T x] x)
+```
+
+A keys-only map parameter with a string tag compiles to a JavaScript destructuring pattern, like one tagged `^js`, so that `tsc` types its locals:
+
+```clojure
+(defn greet [^"{name: string, age: number}" {:keys [name age]}]
+  (str name " is " age))
 ```
 
 ## Svelte

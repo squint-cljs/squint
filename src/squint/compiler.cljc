@@ -227,7 +227,7 @@
              statement-separator)))
 
 (defmethod emit-special 'fn [_type env [_fn & sigs :as expr]]
-  (let [expanded (apply core-fn expr {} sigs)]
+  (let [expanded (apply core-fn expr env sigs)]
     (if (cc/user-meta expr)
       ;; preserve reader metadata (e.g. ^:foo (fn ...)) on the fn value
       (emit-return (cc/emit-with-meta (emit expanded (cc/expr-env env)) expr env) env)

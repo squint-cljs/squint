@@ -6,6 +6,7 @@
    [clojure.string :as str]
    [edamame.core :as e]
    [squint.compiler.js-ast :as ast]
+   [squint.compiler.jsdoc :as jsdoc]
    [squint.compiler.utils :as utils :refer [munge munge**]]
    [squint.defclass :as defclass]
    [squint.internal.macros :as macros]))
@@ -1528,9 +1529,9 @@
     (zipmap ks (map munge ks))))
 
 (defn gen-param [param gensym]
-  (let [tag (:tag (meta param))]
+  (let [m (select-keys (meta param) [:tag :squint.compiler/jsdoc-type])]
     (cond-> (munge (gensym param))
-      tag (with-meta {:tag tag}))))
+      (seq m) (with-meta m))))
 
 (defn ->sig [env sig]
   (let [gensym (:gensym env)]
@@ -1590,15 +1591,32 @@
                    body)]
         (ast/node {:type (if arrow? :arrow-function-expression :function-expression)
                    :params (mapv (fn [x]
-                                  (if (map? x)
-                                    (destructured-map env x)
-                                    x)) sig)
+                                  (let [t (when (:jsdoc env)
+                                            (jsdoc/param-type (meta x)))
+                                        x (if (map? x)
+                                            (destructured-map env x)
+                                            x)]
+                                    (cond->> x
+                                      t (str (jsdoc/type-comment t))))) sig)
                    :async (boolean (:async env))
                    :generator (boolean (:gen env))
                    :expression (boolean single-expr-arrow?)
                    :body (if single-expr-arrow?
                           body
                           (ast/node {:type :block-statement :body body}))})))
+
+(defn fn-jsdoc
+  "Returns the comment before a fn with name, signature and fn* metadata opts.
+  A tag on the name declares the return type, and a tag on the signature
+  overrides it for that arity. A defn passes the tag and :template of its name
+  in opts."
+  [name signature opts]
+  (jsdoc/fn-comment
+   {:template (or (:template (meta name)) (:squint.internal.fn/template opts))
+    :returns (jsdoc/tag->type (or (:tag (meta signature))
+                                  (:tag (meta name))
+                                  (when (:squint.internal.fn/def opts)
+                                    (:tag opts))))}))
 
 (defn emit-function* [env expr opts]
   (let [name (when (symbol? (first expr)) (first expr))
@@ -1628,6 +1646,8 @@
                        :id (munge name)))
               (let [body (rest expr)]
                 (emit-function env nil signature body)))
+            (cond-> (:jsdoc env)
+              (assoc ::ast/leading-comment (fn-jsdoc name signature opts)))
             (cond-> (and
                      (not (:squint.internal.fn/def opts))
                      (= :expr (:context env))) (wrap-parens))

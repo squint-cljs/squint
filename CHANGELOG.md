@@ -5,6 +5,7 @@
 ## Unreleased
 
 - `squint check` runs TypeScript over compiled JavaScript and reports its diagnostics at `.cljs` locations through the source maps
+- [#1090](https://github.com/squint-cljs/squint/issues/1090): emit JSDoc for tagged function parameters and return types with `--jsdoc` or `:jsdoc true`, so `tsc --checkJs` can type-check the output, with a call signature for each arity of a multi-arity or variadic function, and annotate the code squint generates around functions, `assoc`, `assoc!` and `get`
 
 ## 0.16.218
 

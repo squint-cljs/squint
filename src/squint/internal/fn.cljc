@@ -11,38 +11,47 @@
 (ns squint.internal.fn
   {:clj-kondo/config '{:linters {:discouraged-var {clojure.core/gensym {:level :off}}}}}
   (:refer-clojure :exclude [munge])
-  (:require [squint.compiler.utils :refer [munge]]
+  (:require [squint.compiler.jsdoc :as jsdoc]
+            [squint.compiler.utils :refer [munge]]
             [squint.internal.destructure :refer [mark-rest-args]]))
 
 #?(:cljs (def Exception js/Error))
 
 (defn maybe-destructured
-  [params body]
-  (if (every? symbol? params)
-    (cons params body)
-    (loop [params params
-           new-params (with-meta [] (meta params))
-           lets []]
-      (if params
-        (if (symbol? (first params))
-          (recur (next params) (conj new-params (first params)) lets)
-          (let [fparam (first params)]
-            (if (and (map? fparam)
-                     (let [m (meta fparam)]
-                       (and (not (:as fparam))
-                            (or (:js m)
-                                (= 'js (:tag m)))
-                            (:keys fparam)
-                            (empty? (dissoc fparam :keys)))))
-              (recur (next params)
-                     (conj new-params fparam)
-                     lets)
-              (let [gparam (gensym "p__")]
-                (recur (next params) (conj new-params gparam)
-                       (-> lets (conj fparam) (conj gparam)))))))
-        `(~new-params
-          (let ~lets
-            ~@body))))))
+  "Returns (params & body) with each destructuring param replaced by a gensym
+  that body destructures in a let. A keys-only map tagged ^js stays a JS
+  destructuring pattern. Under :jsdoc so does one with a string tag, a
+  TypeScript type for the pattern."
+  ([params body] (maybe-destructured params body false))
+  ([params body jsdoc?]
+   (if (every? symbol? params)
+     (cons params body)
+     (loop [params params
+            new-params (with-meta [] (meta params))
+            lets []]
+       (if params
+         (if (symbol? (first params))
+           (recur (next params) (conj new-params (first params)) lets)
+           (let [fparam (first params)]
+             (if (and (map? fparam)
+                      (let [m (meta fparam)]
+                        (and (not (:as fparam))
+                             (or (:js m)
+                                 (= 'js (:tag m))
+                                 (and jsdoc? (string? (:tag m))))
+                             (:keys fparam)
+                             (empty? (dissoc fparam :keys)))))
+               (recur (next params)
+                      (conj new-params fparam)
+                      lets)
+               ;; the gensym keeps the param's JSDoc type but not its tag, which would change how the let reads it
+               (let [gparam (with-meta (gensym "p__")
+                              {:squint.compiler/jsdoc-type (jsdoc/tag->type (:tag (meta fparam)))})]
+                 (recur (next params) (conj new-params gparam)
+                        (-> lets (conj fparam) (conj gparam)))))))
+         `(~new-params
+           (let ~lets
+             ~@body)))))))
 
 (defn- multi-arity-fn [name meta fdecl _emit-var?]
   ;; native arity dispatch: each arity gets its own impl fn (which does its own
@@ -183,7 +192,7 @@
                                (concat (map (fn* [c] `(assert ~c)) pre)
                                        body)
                                body)]
-                    (maybe-destructured params body)))
+                    (maybe-destructured params body (:jsdoc &env))))
         m (meta name)
         mf (merge (meta &form) (meta (first &form)))
         async? (:async mf)
@@ -255,7 +264,8 @@
           ;; metadata like :arglists/:doc belongs on the name, not the fn value
           ;; (it would otherwise surface as runtime metadata via with-meta).
           (with-meta (cons `fn fdecl)
-            (assoc (select-keys m [:async :gen :tag]) ::def true)))))
+            (cond-> (assoc (select-keys m [:async :gen :tag]) ::def true)
+              (:template m) (assoc ::template (:template m)))))))
 
 (defn core-defn- [_&form _&env name & args]
   `(clojure.core/defn ~(vary-meta name assoc :private true) ~@args))
