@@ -842,7 +842,7 @@
                           rhs (emit rhs (assoc env :var->ident var->ident))
                           tag (:tag rhs)
                           t (when (:jsdoc env)
-                              (jsdoc/tag->type (jsdoc/aliases env) (jsdoc/binding-tag vm)))
+                              (jsdoc/tag->type (jsdoc/aliases env) (:type-params env) (jsdoc/binding-tag vm)))
                           expr (ast/node (cond-> {:type :variable-declaration
                                                   :kind (if (or loop? top-level?
                                                                (:mutable vm))
@@ -966,7 +966,7 @@
                init)
         ;; a defn's tag is the return type of its fn, not the var's type
         t (when (and (:jsdoc env) (not (:squint.internal.fn/def (meta expr))))
-            (cond->> (jsdoc/tag->type (jsdoc/aliases env) (jsdoc/binding-tag (meta name)))
+            (cond->> (jsdoc/tag->type (jsdoc/aliases env) (:type-params env) (jsdoc/binding-tag (meta name)))
               (dynamic-name? name) (jsdoc/box-type)))]
     (ast/raw
      (ast/node (cond-> {:type :variable-declaration
@@ -1607,7 +1607,7 @@
   under :jsdoc."
   [env x]
   (let [t (when (:jsdoc env)
-            (jsdoc/tag->type (jsdoc/aliases env) (jsdoc/binding-tag (meta x))))
+            (jsdoc/tag->type (jsdoc/aliases env) (:type-params env) (jsdoc/binding-tag (meta x))))
         x (if (map? x)
             (destructured-map env x)
             x)]
@@ -1648,15 +1648,15 @@
                           (ast/node {:type :block-statement :body body}))})))
 
 (defn fn-jsdoc
-  "Returns the comment before a fn with name, signature and fn* metadata opts.
-  A tag on the name declares the return type, and a tag on the signature
-  overrides it for that arity. A defn passes the tag and :template of its name
-  in opts."
-  [env name signature opts]
+  "Returns the comment before a fn with name, signature, type parameters
+  template and fn* metadata opts. A tag on the name declares the return type,
+  and a tag on the signature overrides it for that arity. A defn passes the
+  tag of its name in opts."
+  [env name signature template opts]
   (jsdoc/fn-comment
    {:this (:squint.compiler/jsdoc-this opts)
-    :template (or (:template (meta name)) (:squint.internal.fn/template opts))
-    :returns (jsdoc/tag->type (jsdoc/aliases env)
+    :template template
+    :returns (jsdoc/tag->type (jsdoc/aliases env) (:type-params env)
                               (or (:tag (meta signature))
                                   (:tag (meta name))
                                   (when (:squint.internal.fn/def opts)
@@ -1671,7 +1671,11 @@
                expr)
         signature (first expr)
         arrow? (or (:arrow env) (:=> (meta signature)))
-        env (assoc env :arrow arrow?)
+        ;; a defn, and the impls of a multi-arity or variadic fn, carry the :template in opts
+        template (or (:template (meta name)) (:squint.internal.fn/template opts))
+        env (-> env
+                (assoc :arrow arrow?)
+                (jsdoc/add-type-params template))
         omit? (and (= :statement (:context env))
                    (nil? name))]
     (when-not omit?
@@ -1691,7 +1695,7 @@
               (let [body (rest expr)]
                 (emit-function env nil signature body)))
             (cond-> (:jsdoc env)
-              (assoc ::ast/leading-comment (fn-jsdoc env name signature opts)))
+              (assoc ::ast/leading-comment (fn-jsdoc env name signature template opts)))
             (cond-> (and
                      (not (:squint.internal.fn/def opts))
                      (= :expr (:context env))) (wrap-parens))

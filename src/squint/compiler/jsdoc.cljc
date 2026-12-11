@@ -13,24 +13,32 @@
   (let [st (some-> (:ns-state env) deref)]
     (get-in st [(:current st) :jsdoc-aliases])))
 
+(defn add-type-params
+  "Returns env with the type parameter names template, which a fn declares
+  with :template, added to the set under :type-params that callers pass to
+  tag->type."
+  [env template]
+  (cond-> env
+    (seq template) (update :type-params (fnil into #{}) template)))
+
 (defn tag->type
   "Returns the TypeScript type named by tag, or nil if it names none. A string
-  tag is a type written out, e.g. \"Array<number>\". Squint's own tags array,
-  set and object name a fixed type, and js, coll and the ClojureScript tags
-  clj, not-native, seq, clj-nil and ignore name none. A symbol tag qualified
-  with an alias in aliases, e.g. t/User, names a type of that module."
-  [aliases tag]
+  tag is a type written out, e.g. \"Array<number>\". A symbol tag names a
+  type only if it is a TypeScript basic type such as number, squint's own
+  array, set or object, a global type qualified with js, e.g. js/HTMLElement,
+  a type of a module qualified with an alias in aliases, e.g. t/User, or a
+  type parameter in the set type-params."
+  [aliases type-params tag]
   (cond
     (string? tag) tag
     (symbol? tag) (case tag
+                    (number string boolean any unknown bigint symbol null undefined void never) (str tag)
                     array "any[]"
                     set "Set<any>"
                     object "Record<string, any>"
-                    (js coll) nil
-                    (clj not-native seq clj-nil ignore) nil
                     (let [ns (namespace tag)]
                       (cond
-                        (nil? ns) (str tag)
+                        (nil? ns) (when (contains? type-params tag) (str tag))
                         (= "js" ns) (name tag)
                         :else (when-let [a (get aliases (symbol ns))]
                                 (str a "." (name tag))))))))

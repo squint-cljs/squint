@@ -304,7 +304,7 @@
                (not= :statement (:context env))
                (not (:quote env)))
       (when (and (:jsdoc env) (castable? expr env))
-        (jsdoc/tag->type (jsdoc/aliases env) (:tag m))))))
+        (jsdoc/tag->type (jsdoc/aliases env) (:type-params env) (:tag m))))))
 
 (declare emit-list*)
 

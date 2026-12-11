@@ -57,7 +57,7 @@
   :jsdoc: the impl receives nil instead of an empty rest."
   [env rest-target]
   (if-let [t (when (:jsdoc env)
-               (jsdoc/tag->type (jsdoc/aliases env) (:tag (meta rest-target))))]
+               (jsdoc/tag->type (jsdoc/aliases env) (:type-params env) (:tag (meta rest-target))))]
     (vary-meta rest-target assoc :squint.compiler/jsdoc-tag (str t " | null"))
     rest-target))
 
@@ -68,7 +68,7 @@
   [env template sigs]
   (if (:jsdoc env)
     (str (jsdoc/type-comment
-          (jsdoc/signature-type (partial jsdoc/tag->type (jsdoc/aliases env)) template sigs))
+          (jsdoc/signature-type (partial jsdoc/tag->type (jsdoc/aliases env) (:type-params env)) template sigs))
          "(/* @__PURE__ */ ~{})")
     "/* @__PURE__ */ ~{}"))
 
@@ -262,12 +262,13 @@
         facade-meta (assoc m
                            ::returns (or (:tag m) (when (::def mf) (:tag mf)))
                            ::template (or (:template m) (::template mf)))
-        new-sigs (map psig sigs)]
+        new-sigs (map psig sigs)
+        env (jsdoc/add-type-params &env (::template facade-meta))]
     (cond
       (< 1 (count sigs))
-      (multi-arity-fn name facade-meta sigs &env)
+      (multi-arity-fn name facade-meta sigs env)
       (variadic-fn? sigs)
-      (variadic-fn name facade-meta sigs &env)
+      (variadic-fn name facade-meta sigs env)
       :else
       (with-meta
         (if name
