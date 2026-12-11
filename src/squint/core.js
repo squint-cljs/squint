@@ -4542,12 +4542,18 @@ export function pop_BANG_(v) {
   throw missing_protocol('ITransientVector.-pop!', v);
 }
 
+// like CLJS, update-keys and update-vals return a hash map for a sorted map or a record
+function emptyUpdated(m) {
+  return m instanceof SortedMap ? new Map() : record_QMARK_(m) ? {} : empty(m);
+}
+
 export function update_keys(m, f) {
-  const m2 = m != null && m[SORTED_TAG] ? new Map() : empty(m);
+  // a vector's keys are indices, so its new keys go into a map
+  const m2 = Array.isArray(m) ? new Map() : emptyUpdated(m);
   if (m2 != null && m2[IAssociative__assoc] !== undefined) {
     return reduce_kv((acc, k, v) => acc[IAssociative__assoc](acc, f(k), v), m2, m);
   }
-  const assocFn = getAssocMut(m) || assoc_BANG_;
+  const assocFn = getAssocMut(m2) || assoc_BANG_;
   reduce_kv(
     (acc, k, v) => {
       return assocFn(acc, f(k), v);
@@ -4559,11 +4565,11 @@ export function update_keys(m, f) {
 }
 
 export function update_vals(m, f) {
-  const m2 = m != null && m[SORTED_TAG] ? new Map() : empty(m);
+  const m2 = emptyUpdated(m);
   if (m2 != null && m2[IAssociative__assoc] !== undefined) {
     return reduce_kv((acc, k, v) => acc[IAssociative__assoc](acc, k, f(v)), m2, m);
   }
-  const assocFn = getAssocMut(m) || assoc_BANG_;
+  const assocFn = getAssocMut(m2) || assoc_BANG_;
   reduce_kv(
     (acc, k, v) => {
       return assocFn(acc, k, f(v));

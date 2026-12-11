@@ -2,6 +2,10 @@
 
 [Squint](https://github.com/squint-cljs/squint): Light-weight ClojureScript dialect
 
+## Unreleased
+
+- `update-keys` of a vector and `update-keys` and `update-vals` of a record return a map, and both throw for a sorted set, like ClojureScript
+
 ## 0.16.217
 
 - Fix a JS reserved word after the alias of a string require or `:require-global` getting a `$` suffix: `cy/default` with `["cytoscape" :as cy]` emits `cy.default`

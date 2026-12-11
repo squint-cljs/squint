@@ -4388,7 +4388,11 @@ new Foo();")
     (is (true? (jsv! '(sorted? (merge (sorted-map :b 2) {:a 1}))))))
   (testing "update-keys and update-vals return a hash map"
     (is (false? (jsv! '(sorted? (update-keys (sorted-map :a 1) identity)))))
-    (is (false? (jsv! '(sorted? (update-vals (sorted-map :a 1) inc)))))))
+    (is (false? (jsv! '(sorted? (update-vals (sorted-map :a 1) inc)))))
+    (is (true? (jsv! '(map? (update-keys [1 2] inc)))))
+    (is (= 2 (jsv! '(do (defrecord R [x]) (:x (update-vals (->R 1) inc)))))))
+  (testing "update-keys and update-vals throw for a sorted set"
+    (is (thrown? js/Error (jsv! '(update-vals (sorted-set 1 2) inc))))))
 
 (deftest subseq-test
   (is (eq [1] (jsv! '(subseq (sorted-set 1 2 3 4) < 2))))
