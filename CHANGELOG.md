@@ -2,6 +2,10 @@
 
 [Squint](https://github.com/squint-cljs/squint): Light-weight ClojureScript dialect
 
+## Unreleased
+
+- `clojure.string/replace` with an invalid match throws a message with the match instead of the literal text `$match`
+
 ## 0.16.217
 
 - Fix a JS reserved word after the alias of a string require or `:require-global` getting a `$` suffix: `cy/default` with `["cytoscape" :as cy]` emits `cy.default`
