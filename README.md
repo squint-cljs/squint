@@ -528,7 +528,7 @@ return (1 + x);
 };
 ```
 
-Squint also annotates the code it generates around functions, `assoc`, `assoc!` and `get`, so `tsc --strict` accepts that code. `tsc --strict` rejects a named multi-arity `fn`, or a named variadic `fn` without a return tag, that calls itself through its name.
+Squint also annotates the code it generates around functions, `assoc`, `assoc!` and `get`, so `tsc --strict` accepts that code.
 
 `squint check` runs the project's `tsc` over the compiled JavaScript, and uses the source maps to report each diagnostic at its `.cljs` location. The project's `tsconfig.json` sets `allowJs` and `checkJs` and includes the compiled files:
 

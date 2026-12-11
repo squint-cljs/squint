@@ -5228,9 +5228,10 @@ new Foo();")
 (deftest jsdoc-arities-test
   (is (str/includes? (jsdoc! "(defn ^number multi ([^number a] a) (^string [^number a ^number b] (str a b)))")
                      "var multi = /** @type {{(a: number): number; (a: number, b: number): string}} */ (/* @__PURE__ */ (() => {"))
-  (is (re-find #"let multi_\d+ = null;" (jsdoc! "(def f (fn ^number multi ([^number x] x) ([^number x _y] x)))")))
+  (is (re-find #"let /\*\* @type \{any\} \*/ multi_\d+ = null;" (jsdoc! "(def f (fn ^number multi ([^number x] x) ([^number x _y] x)))")))
   (is (str/includes? (jsdoc! "(defn ^number sum [^number x & ^\"number[]\" xs] (apply + x xs))")
-                     "var sum = /** @type {(x: number, ...xs: number[]) => number} */ (/* @__PURE__ */ (() => {")))
+                     "var sum = /** @type {(x: number, ...xs: number[]) => number} */ (/* @__PURE__ */ (() => {"))
+  (is (str/includes? (jsdoc! "(def f (fn vari [x & xs] x))") "const /** @type {any} */ vari = ")))
 
 (deftest jsdoc-wrappers-test
   (is (re-find #"\(\(/\*\* @type \{any\} \*/ G__\d+\)=>" (jsdoc! "(def m (assoc {:a (f)} :a 2))")))

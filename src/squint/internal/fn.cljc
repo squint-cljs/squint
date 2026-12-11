@@ -68,7 +68,7 @@
          "(/* @__PURE__ */ ~{})")
     "/* @__PURE__ */ ~{}"))
 
-;; under :jsdoc the facade's this and args are any, as the type of the fn is cast from outside
+;; under :jsdoc the facade's binding, this and args are any, as the type of the fn is cast from outside
 (def ^:private facade-fn-meta {:squint.compiler/jsdoc-this "any"})
 
 (defn- facade-param [sym]
@@ -144,7 +144,7 @@
                                               :rest (:rest m)
                                               :returns (:tag (:sig-meta m))})
                                            methods))
-       (let [~(with-meta name {:mutable true}) nil
+       (let [~(with-meta name {:mutable true :squint.compiler/jsdoc-type "any"}) nil
              ~@impl-binds]
          (set! ~name ~(with-meta
                         `(fn [~(facade-rest-param args-sym)]
@@ -168,7 +168,7 @@
         template (::template meta)
         ;; no-rename so the recursive self-reference from impl resolves
         name (with-meta (munge (or name (gensym "f")))
-               {:squint.compiler/no-rename true :async async :gen gen})
+               {:squint.compiler/no-rename true :squint.compiler/jsdoc-type "any" :async async :gen gen})
         sig (vec (remove '#{&} arglist))
         fixed (subvec sig 0 (dec (count sig)))
         rest-target (nil-rest (mark-rest-args (peek sig))) ; ADR 0008
