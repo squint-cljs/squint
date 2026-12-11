@@ -2,6 +2,10 @@
 
 [Squint](https://github.com/squint-cljs/squint): Light-weight ClojureScript dialect
 
+## Unreleased
+
+- `assoc`, `assoc!` and `get` with a not-found value on an object that isn't a symbol, such as a map literal, evaluate an `await` or `yield` in their arguments in the enclosing function instead of emitting invalid JavaScript, and `get` evaluates such a not-found value even when the key is present, as in ClojureScript
+
 ## 0.16.217
 
 - Fix a JS reserved word after the alias of a string require or `:require-global` getting a `$` suffix: `cy/default` with `["cytoscape" :as cy]` emits `cy.default`
