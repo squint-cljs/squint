@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- `(interleave)` with no colls returns an empty seq instead of one that never ends
 - `clojure.string/replace` with an invalid match throws a message with the match instead of the literal text `$match`
 
 ## 0.16.217
