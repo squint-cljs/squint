@@ -7,6 +7,7 @@
 - `(interleave)` with no colls returns an empty seq instead of one that never ends
 - `clojure.string/replace` with an invalid match throws a message with the match instead of the literal text `$match`
 - a `defclass` setter emits its body as statements instead of returning its value, which `tsc` reports as an error
+- `assoc`, `assoc!` and `get` with a not-found value on an object that isn't a symbol, such as a map literal, evaluate an `await` or `yield` in their arguments in the enclosing function instead of emitting invalid JavaScript, and `get` evaluates such a not-found value even when the key is present, as in ClojureScript
 
 ## 0.16.217
 

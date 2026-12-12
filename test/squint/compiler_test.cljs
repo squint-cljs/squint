@@ -1566,6 +1566,10 @@ with `backticks`")))]
   (testing "other types"
     (is (thrown? js/Error (jsv! '(assoc! "foo" 1 2))))))
 
+(deftest iife-yield-test
+  (is (= 2 (jsv! "(defn ^:gen g [] (assoc {:a 1} :b (js-yield 1))) (let [it (g)] (.next it) (:b (.-value (.next it 2))))")))
+  (is (= 2 (jsv! "(defn ^:gen g [] (get {:a 1} :b (js-yield 1))) (let [it (g)] (.next it) (.-value (.next it 2)))"))))
+
 (deftest assoc-bang-index-test
   (testing "assoc! validates a vector index, like assoc"
     (is (eq [9 0] (jsv! "(assoc! [9] 1 0)")))
