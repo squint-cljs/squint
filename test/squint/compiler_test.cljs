@@ -5271,7 +5271,16 @@ new Foo();")
   (is (str/includes? (jsdoc! "(defn f [m] ^number (get m :a))")
                      "return /** @type {number} */ (squint_core.get(m, \"a\"));"))
   (is (not (str/includes? (jsdoc! "(defn f [x y] (if (= x y) 2 3))") "@type")))
-  (is (not (str/includes? (jsdoc! "(defn f [n] ^number (if (pos? n) (recur (dec n)) n))") "@type"))))
+  (is (str/includes? (jsdoc! "(defn f [x] (.toFixed ^number x))") "return /** @type {number} */ (x).toFixed();"))
+  (let [js (jsdoc! "(defn f [n] ^number (if (pos? n) (recur (dec n)) n))")]
+    (is (str/includes? js "continue;"))
+    (is (str/includes? js "return /** @type {number} */ (n)};")))
+  (is (re-find #"return /\*\* @type \{Foo\} \*/ \(G__\d+_\d+\);" (jsdoc! "(defn f [k] ^js/Foo (let [v 1] {(k) v}))")))
+  (is (str/includes? (jsdoc! "(defn f [] ^\"(x: number) => number\" (fn [x] x))")
+                     "return /** @type {(x: number) => number} */ (function (x) {"))
+  (is (re-find #"return squint_core\.get\(y_\d+, \"a\"\);" (jsdoc! "(defn f [x] (let [y ^object (.foo x)] (get y :a)))")))
+  (is (str/includes? (jsdoc! "(defn f [x] #jsx [:div ^string (f x)])") "<div>{/** @type {string} */ (f(x))}</div>"))
+  (is (re-find #"catch\(e_\d+\)\{" (jsdoc! "(defn f [] (try (g) (catch :default ^js/Error e e)))"))))
 
 (deftest jsdoc-protocols-test
   (let [js (jsdoc! "(defprotocol P (p [this])) (extend-type nil P (p [this] 0)) (extend-type js/Date P (^string p [this] \"a\"))")]
@@ -5289,8 +5298,9 @@ new Foo();")
 
 (deftest jsdoc-deftype-test
   (is (str/includes? (jsdoc! "(deftype T [^number n])") "var T = function (/** @type {number} */ n) {"))
-  (is (re-find #"var Reify_\d+ = function \(/\*\* @type \{any\} \*/ n\) \{"
-               (jsdoc! "(defn f [^number n] (reify Object (toString [_] (str n))))")))
+  (let [js (jsdoc! "(defn f [^number n] (reify Object (toString [_] (str n))))")]
+    (is (re-find #"var Reify_\d+ = function \(/\*\* @type \{any\} \*/ n\) \{" js))
+    (is (str/includes? js "(squint$hoist$0 ??= squint$hoist$0_init()))(n));")))
   (let [js (jsdoc! "(defrecord R [^number x])")]
     (is (str/includes? js "var R = function R (/** @type {number} */ x) {"))
     (is (str/includes? js "var map__GT_R = function (/** @type {any} */ m) {"))

@@ -17,14 +17,15 @@
 (core/defn- emit-protocol-method-arity
   ;; NOTE: call (unchecked-get this sym) in head position so it compiles to a
   ;; bound method call this[sym](..) - deftype/reify bodies rely on `this`.
-  [env proto-method mname method-sym qualified-name evm? args]
-  (let [this (first args)
+  [env proto-method mname method-sym qualified-name evm? params]
+  (let [args (mapv jsdoc/untag params)
+        this (first args)
         slot `(cljs.core/unchecked-get ~(jsdoc/any-cast env this) ~method-sym)
         slot-call `(~slot ~@args)
         miss `(throw (clojure.core/missing-protocol ~proto-method ~this))]
-    `(~args
+    `(~params
       (if (nil? ~this)
-        (let [f# (cljs.core/unchecked-get ~(jsdoc/any-cast env mname) ~(jsdoc/any-cast env nil))]
+        (let [f# (cljs.core/unchecked-get ~(jsdoc/any-cast env (jsdoc/untag mname)) ~(jsdoc/any-cast env nil))]
           (if (cljs.core/undefined? f#)
             ~miss
             (f# ~@args)))
@@ -153,7 +154,7 @@
     (if (nil? type-sym)
       `(let [f# ~f]
          (cljs.core/unchecked-set
-          ~(jsdoc/any-cast env mname)
+          ~(jsdoc/any-cast env (jsdoc/untag mname))
           ~(jsdoc/any-cast env nil) f#))
       `(let [f# ~f]
          (cljs.core/unchecked-set

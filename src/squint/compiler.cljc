@@ -19,7 +19,6 @@
                                           emit emit-args emit-infix emit-return escape-jsx
                                           expr-env infix-operator? prefix-unary? suffix-unary?]]
    [squint.compiler.js-ast :as ast]
-   [squint.compiler.jsdoc :as jsdoc]
    [squint.compiler.source-map :as sm]
    [squint.compiler.utils :refer [munge]]
    [squint.defclass :as defclass]
@@ -55,6 +54,7 @@
                          'squint.impl/for-of 'squint.impl/for-await-of
                          'squint.impl/hoist*
                          'squint.impl/defonce
+                         'squint.impl/cast
                          ]))
 
 #_{:clj-kondo/ignore [:macro-as-value]}
@@ -280,45 +280,107 @@
          (not (contains? (:var->ident env) head)))))
 
 (defn- castable?
-  "True if a tag on the list form expr casts its value: expr is a call, an
-  interop form, an operator or an awaited value, which emit as an expression
-  in any context. A core function that squint inlines as a macro or a special
-  form, such as get or inc, counts as a call."
+  "True if a tag on the list form expr casts its value as a whole: expr is a
+  call, an interop form, an operator, an awaited value, a fn or a js* form,
+  which emit as an expression in any context. A core function that squint
+  inlines as a macro or a special form, such as get or inc, counts as a call.
+  A tag on any other list form casts the values it results in, see
+  emit-cast-results."
   [expr env]
   (let [head* (first expr)]
     (or (not (symbol? head*))
         (let [head (resolve-head head* env)]
-          (or (contains? '#{. .. new aget js-await await js/await} head)
+          (or (contains? '#{. .. new aget js-await await js/await fn js*} head)
               (contains? cc/common-macros head)
               (cc/resolves-to-core? env head)
               (not (or (find-macro expr env)
                        (special-form? expr env))))))))
 
-(defn cast-type
-  "Returns the type that a tag on the list form expr casts it to under :jsdoc,
-  or nil. Only the reader puts a :line on a form, so a tag next to one was
-  written in the source, unlike the tags macros add for inference."
-  [expr env]
-  (let [m (meta expr)]
-    (when (and (:tag m) (:line m)
-               (not= :statement (:context env))
-               (not (:quote env)))
-      (when (and (:jsdoc env) (castable? expr env))
-        (jsdoc/tag->type (jsdoc/aliases env) (:type-params env) (:tag m))))))
+(declare emit-list* expand-map)
 
-(declare emit-list*)
+(defn- expand
+  "Returns the expansion of the list form expr by macro, the macro find-macro
+  returns for it in env. The macro gets expr with its head resolved."
+  [macro expr env]
+  (let [head* (first expr)
+        head (resolve-head head* env)
+        expr (if (not= head head*)
+               (with-meta (cons head (rest expr))
+                 (meta expr))
+               expr)
+        ;; fix for calling macro with more than 20 args
+        #?@(:cljs [macro (or (.-afn ^js macro) macro)])]
+    (apply macro expr (assoc env
+                             ;; Added for CLJS compat
+                             :ns {:name (cc/current-ns env)}
+                             :utils {:emit emit})
+           (rest expr))))
 
-(defn emit-cast
-  "Emits the list form expr cast to type t. A macro gets expr without its tag,
-  so that a form it expands to does not repeat the cast."
-  [t expr env]
-  (let [tag (:tag (meta expr))
-        js (emit-list* (vary-meta expr dissoc :tag) (cc/expr-env env))]
-    (cc/emit-return (cc/tagged-expr (ast/raw (jsdoc/type-comment t) "(" js ")") tag) env)))
+(defn- cast-results
+  "Returns the special form expr with each form it may result in wrapped as
+  (squint.impl/cast casts form), or nil if expr is no if, do, let, let*,
+  loop*, letfn*, case* or try. A nil result stays nil. The returned form keeps
+  the metadata of expr."
+  [casts expr env]
+  (when (special-form? expr env)
+    (let [wrap (fn [form] (when (some? form) (list 'squint.impl/cast casts form)))
+          wrap-last (fn [forms] (concat (butlast forms) (when (seq forms) [(wrap (last forms))])))
+          clause? (fn [form] (and (seq? form) (contains? '#{catch finally} (first form))))
+          [head & args] expr]
+      (some-> (case (resolve-head head env)
+                if (let [[test & branches] args]
+                     (list* head test (map wrap branches)))
+                do (cons head (wrap-last args))
+                (let let* loop* letfn*) (let [[bindings & body] args]
+                                          (list* head bindings (wrap-last body)))
+                case* (let [[v tests thens default] args]
+                        (list head v tests (mapv wrap thens) (wrap default)))
+                try (cons head (concat (wrap-last (remove clause? args))
+                                       (map (fn [[clause-head ex binding & body :as clause]]
+                                              (if (= 'catch clause-head)
+                                                (list* clause-head ex binding (wrap-last body))
+                                                clause))
+                                            (filter clause? args))))
+                nil)
+              (with-meta (meta expr))))))
+
+(defn- emit-cast-results
+  "Emits form with each value it results in cast to the types casts, innermost
+  first, so that the code around the casts is the code form compiles to
+  without them. A tag the user wrote on form adds the innermost cast. A
+  castable form is cast as a whole. It keeps its tag, which emitters read for
+  inference, but not its position, so that the form a macro such as get
+  copies its metadata to is not cast again. A macro gets form without its tag,
+  and a special form casts the forms it results in, see cast-results. Any
+  other list form, such as fn*, quote, recur or throw, keeps its own tag
+  uncast. A map that squint expands casts the value its expansion returns."
+  [casts form env]
+  (let [env* env
+        env (dissoc env :jsx)]
+    (-> (cond
+          (nil? form) (emit form env)
+          (and (seq? form) (seq form))
+          (let [t (cc/cast-type form env)
+                inner (cond->> casts t (cons t))]
+            (if (castable? form env)
+              (cc/cast-value inner (emit-list* (cond-> form t (vary-meta dissoc :line)) env) env)
+              (if-let [macro (find-macro form env)]
+                (emit-cast-results inner (expand macro (cond-> form t (vary-meta dissoc :tag)) env) env)
+                (if-let [rewritten (cast-results inner form env)]
+                  (emit-list* rewritten env)
+                  (cc/cast-value casts (emit-list* form env) env)))))
+          :else (if-let [expansion (and (map? form) (expand-map form env))]
+                  (cc/tagged-expr (emit-cast-results casts expansion env) 'object true)
+                  (cc/cast-value casts (emit form env) env)))
+        (escape-jsx env*)
+        (ast/with-loc form))))
+
+(defmethod emit-special 'squint.impl/cast [_ env [_ casts form]]
+  (emit-cast-results casts form env))
 
 (defn emit-list [expr env]
-  (if-let [t (cast-type expr env)]
-    (emit-cast t expr env)
+  (if (cc/cast-type expr env)
+    (emit-cast-results [] expr env)
     (emit-list* expr env)))
 
 (defn emit-list* [expr env]
@@ -345,14 +407,7 @@
                      head-str (str head)
                      macro (find-macro expr* env)]
                  (if macro
-                   (let [;; fix for calling macro with more than 20 args
-                         #?@(:cljs [macro (or (.-afn ^js macro) macro)])
-                         new-expr (apply macro expr (assoc env
-                                                           ;; Added for CLJS compat
-                                                           :ns {:name (cc/current-ns env)}
-                                                           :utils {:emit emit})
-                                         (rest expr))]
-                     (emit new-expr env))
+                   (emit (expand macro expr* env) env)
                    (cond
                      (and (= \. (.charAt head-str 0))
                           (> (count head-str) 1)
@@ -385,11 +440,21 @@
          env*)
         (ast/with-loc expr))))
 
+(defn- expand-map
+  "Returns the doto form that squint compiles the map literal expr to when an
+  object literal can't hold its keys, or nil when each key is a string, a
+  keyword or, in a quote, a symbol."
+  [expr env]
+  (when-not (every? #(or (string? %)
+                         (keyword? %)
+                         (and (:quote env)
+                              (symbol? %))) (keys expr))
+    (list* 'doto {} (map (fn [[k v]]
+                           (list 'clojure.core/unchecked-set k v)) expr))))
+
 (defn emit-map [expr env]
-  (-> (if (every? #(or (string? %)
-                       (keyword? %)
-                       (and (:quote env)
-                            (symbol? %))) (keys expr))
+  (-> (if-let [expansion (expand-map expr env)]
+        (emit expansion env)
         (let [env* env
               env (dissoc env :jsx)
               expr-env (assoc env :context :expr)
@@ -405,10 +470,7 @@
               keys (interpose ", " (mapv mk-pair (seq expr)))]
           (escape-jsx (-> (cc/emit-with-meta (ast/raw "({" keys "})") expr env)
                           (emit-return env))
-                      env*))
-        (let [expr (list* 'doto {} (map (fn [[k v]]
-                                          (list 'clojure.core/unchecked-set k v)) expr))]
-          (emit expr env)))
+                      env*)))
       (cc/tagged-expr 'object true)))
 
 (defn emit-set [expr env]

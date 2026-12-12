@@ -90,7 +90,7 @@
   (core/let [fn-name (with-meta (symbol (core/str '-> rsym))
                        (assoc (meta rsym) :factory :positional))
              docstring (core/str "Positional factory function for " rname ".")
-             field-values (if (core/-> rsym meta :internal-ctor) (conj fields nil nil nil) fields)]
+             field-values (cond-> (mapv jsdoc/untag fields) (core/-> rsym meta :internal-ctor) (conj nil nil nil))]
     `(defn ~fn-name
        ~docstring
        [~@fields]
@@ -217,7 +217,7 @@
                          (deftype* ~t ~(mapv #(cond-> % (symbol? %) (vary-meta assoc :squint.compiler/jsdoc-tag "any")) fields) ~pmasks
                            ~(core/when (seq impls)
                               `(extend-type ~t ~@(dt->et t impls fields)))))
-                       ~@fields)]
+                       ~@(map #(cond-> % (symbol? %) jsdoc/untag) fields))]
     (core/if-let [m (cc/user-meta &form)]
       `(cljs.core/with-meta ~obj ~m)
       obj)))

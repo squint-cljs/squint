@@ -9,7 +9,7 @@
 - [#1090](https://github.com/squint-cljs/squint/issues/1090): `:jsdoc` declares the type of a tagged `let` or `loop` binding, a key of a destructured map and a `def`, and of the box that holds a dynamic var
 - [#1090](https://github.com/squint-cljs/squint/issues/1090): `:require-types` in `ns` imports the types of a JavaScript module under `:jsdoc`, and a tag qualified with the alias of a JavaScript module names one of its types, e.g. `^t/User`
 - [#1090](https://github.com/squint-cljs/squint/issues/1090): `:jsdoc` types the tagged fields, constructor and method parameters and method return values of a `defclass`
-- [#1090](https://github.com/squint-cljs/squint/issues/1090): under `:jsdoc` a tag on a call, an interop form, an operator or an awaited value, e.g. `^number (get m :a)`, casts its value to that type
+- [#1090](https://github.com/squint-cljs/squint/issues/1090): under `:jsdoc` a tag on a symbol, a call, an interop form, an operator, an awaited value, a `fn` form or a `js*` form, e.g. `^number (get m :a)`, casts its value to that type, and a tag on a macro or on a `let`, `if` or other form that may compile to statements casts each value it results in
 - ship TypeScript declarations for every runtime module, generated from JSDoc in the sources, so `tsc --checkJs` checks calls into squint's libraries
 - [#1090](https://github.com/squint-cljs/squint/issues/1090): `:jsdoc` annotates the code squint generates for protocols, `extend-type`, `extend-protocol`, `deftype`, `defrecord`, `reify` and `this-as`, and types a `deftype` or `defrecord` constructor from its field tags and a method's return from a tag on its name
 

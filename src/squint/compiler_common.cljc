@@ -84,6 +84,40 @@
                :tag tag
                :transient transient})))
 
+(defn cast-type
+  "Returns the type that a tag the user wrote on form, a symbol or a list,
+  casts its value to under :jsdoc, or nil. The reader puts a :line only on
+  lists, so a tagged list with a position was tagged in the source, unlike the
+  lists macros tag for inference. Macros untag the binding symbols they reuse
+  as references (jsdoc/untag)."
+  [form env]
+  (let [m (meta form)]
+    (when (and (:tag m) (or (symbol? form) (:line m)) (:jsdoc env)
+               (not= :statement (:context env)) (not (:quote env)))
+      (jsdoc/tag->type (jsdoc/aliases env) (:type-params env) (:tag m)))))
+
+(defn cast-expr
+  "Returns the emitted expression js cast to type t, with the Code tag of js."
+  [t js]
+  (cond-> (ast/raw (jsdoc/type-comment t) "(" js ")")
+    (:tag js) (tagged-expr (:tag js) (:transient js))))
+
+(defn cast-value
+  "Returns emitted, the output of a form emitted in env, with the value it
+  results in cast to each type in casts, innermost first. The cast goes around
+  the argument of the return statement that emit-return built, inside any Code
+  record, so only the casts differ from emitted. Output with no return
+  statement at its top, such as recur's continue or a throw in return
+  position, is left as it is."
+  [casts emitted env]
+  (let [wrap (fn [js] (reduce (fn [js t] (cast-expr t js)) js casts))]
+    (cond
+      (instance? Code emitted) (update emitted :js #(cast-value casts % env))
+      (not (contains? #{:return :repl-return} (:context env))) (wrap emitted)
+      (not= :return-statement (:type emitted)) emitted
+      (= :repl-return (:context env)) (update-in emitted [:argument :elements 0] wrap)
+      :else (update emitted :argument wrap))))
+
 (defn replace-first*
   "Like clojure.string/replace-first with a string match, but treats
   the replacement as a literal string. Avoids the cljs gotcha where
@@ -602,6 +636,169 @@
                             (resolve-import-map import-maps alias))
         alias))))
 
+(defn- emit-reference
+  "Returns the JS that the symbol expr, outside a quote, refers to in env,
+  before JSX escaping and emit-return."
+  [expr env]
+  (let [ns-state @(:ns-state env)
+        current (:current ns-state)
+        current-ns (get ns-state current)
+        aliases (:aliases current-ns)
+        ;; a dotted class ref like cljs.core.UUID resolves to the core
+        ;; module member, like in CLJS
+        expr (if (and (simple-symbol? expr)
+                      (or (str/starts-with? (str expr) "cljs.core.")
+                          (str/starts-with? (str expr) "clojure.core.")))
+               (let [s (str expr)
+                     suffix (if (str/starts-with? s "cljs.core.")
+                              (subs s 10)
+                              (subs s 13))]
+                 (symbol "cljs.core" suffix))
+               expr)
+        ;; my.ns.P -> my.ns/P after aliases, locals and vars, like CLJS
+        expr (or (when (and (simple-symbol? expr)
+                            (not (contains? aliases expr)))
+                   (let [s (str expr)
+                         i (str/last-index-of s ".")]
+                     (when (and i (pos? i) (< i (dec (count s))))
+                       (let [prefix (subs s 0 i)
+                             head (symbol (first (str/split s #"\." 2)))]
+                         (when (and (not (contains? (:var->ident env) head))
+                                    (not (contains? current-ns head))
+                                    (not (get (:refers current-ns) head))
+                                    (not (maybe-core-var head env))
+                                    (or (= prefix (str current))
+                                        (contains? aliases (symbol (alias-munge prefix)))))
+                           (symbol prefix (subs s (inc i))))))))
+                 expr)]
+    (if (and (simple-symbol? expr)
+             (not (contains? aliases expr))
+             (str/includes? (str expr) "."))
+      (let [[fname path] (str/split (str expr) #"\." 2)
+            fname (symbol fname)]
+        (str (emit fname (dissoc (expr-env env) :jsx)) "." (munge** path)))
+      (let [orig-sym expr
+            munged-name (fn [expr] (munge* (name expr)))
+            expr (if-let [sym-ns (some-> (namespace expr) munge)]
+                   (let [sn (symbol (name expr))
+                         ns-sym (symbol sym-ns)]
+                     (or (when (= (namespace expr) (str current))
+                           (str (when (:repl env)
+                                  (str "globalThis." (munge current) "."))
+                                (get-in current-ns [:var-renames (munged-name sn)] (munged-name sn))))
+                         (when (or (= "cljs.core" sym-ns)
+                                   (= "clojure.core" sym-ns)
+                                   ;; a core ns binds no module, so an alias of
+                                   ;; one resolves to the core var too
+                                   (implicit-core-ns? ns-sym)
+                                   (implicit-core-ns?
+                                    (get-in ns-state [current :ns-aliases ns-sym])))
+                           (some-> (use-core-var! sn env) munge))
+                         (when (= "js" sym-ns)
+                           (munge** (name expr)))
+                         (when-let [resolved-ns (get (:aliases env) ns-sym)]
+                           (str (if (symbol? resolved-ns)
+                                  (munge resolved-ns)
+                                  sym-ns)
+                                "."
+                                (munged-name sn)))
+                         (when-let [resolved-alias
+                                   (or (when (contains? aliases ns-sym)
+                                         sym-ns)
+                                       ;; also check alias-munged form for dotted namespaces
+                                       ;; e.g. my.macros/foo -> my_DOT_macros
+                                       (let [am (alias-munge sym-ns)]
+                                         (when (contains? aliases (symbol am))
+                                           am)))]
+                           ;; when a local binding or param shadows the alias
+                           ;; (same name), the short alias would resolve to the
+                           ;; local in JS; use the collision-proof full-ns alias
+                           (let [ns-state @(:ns-state env)
+                                 full-ns (when (or (contains? (:var->ident env) ns-sym)
+                                                   (contains? (get-in ns-state [(:current ns-state) :refers])
+                                                              ns-sym))
+                                           (get-in ns-state [(:current ns-state) :ns-aliases ns-sym]))]
+                             (str
+                              (when (:repl env)
+                                (str "globalThis." (munge current) "."))
+                              (if full-ns (alias-munge (str full-ns)) (alias-munge resolved-alias)) "."
+                              (if (contains? (get-in ns-state [(:current ns-state) :js-aliases]) ns-sym)
+                                (munge** (name sn))
+                                (munged-name sn)))))
+                         (let [ns (namespace expr)
+                               munged (munge ns)
+                               nm (name expr)
+                               ;; auto-import: if ns resolves to a file, generate import on the fly
+                               auto-alias (alias-munge ns)
+                               ;; library nss (e.g. clojure.test from test macros) win over :resolve-ns, like in the ns form
+                               resolved (let [ns-sym (symbol ns)]
+                                          (if (library-ns? (:target env) ns-sym)
+                                            (resolve-ns env ns-sym)
+                                            (when-let [rns (:resolve-ns env)]
+                                              (rns ns-sym))))
+                               _ (when (and resolved (not (contains? aliases (symbol auto-alias))))
+                                   (when-let [imports (:imports env)]
+                                     (swap! imports str
+                                            (if (:repl env)
+                                              (let [mns (munge current)]
+                                                (str (statement (format "var %s = await import('%s')" auto-alias resolved))
+                                                     ;; ensure the ns object exists before assigning onto it - the ns
+                                                     ;; form also emits this guard, but our auto-import may land first.
+                                                     (statement (format "globalThis.%s = globalThis.%s || {}" mns mns))
+                                                     (statement (format "globalThis.%s.%s = %s" mns auto-alias auto-alias))))
+                                              (statement (format "import * as %s from '%s'" auto-alias resolved)))))
+                                   (swap! (:ns-state env)
+                                          (fn [ns-state]
+                                            (let [current (:current ns-state)]
+                                              (update-in ns-state [current :aliases]
+                                                         (fn [a] ((fnil assoc {}) a (symbol auto-alias) (str resolved))))))))]
+                           (if (and resolved (not (and (:repl env) (= "Math" munged))))
+                             (str (when (:repl env)
+                                    (str "globalThis." (munge current) "."))
+                                  auto-alias "." (munged-name (symbol nm)))
+                             (if (and (:repl env) (not= "Math" munged))
+                               (let [ns-state (some-> env :ns-state deref)]
+                                 (if (get-in ns-state [(symbol ns) (symbol nm)])
+                                   (str (munge ns) "." (munge nm))
+                                   (str "globalThis." (munge current) "." munged "." (munge nm))))
+                               (str munged "." (munge (name expr))))))))
+                   (if-let [renamed (get (:var->ident env) expr)]
+                     (let [tag (:tag (meta renamed))]
+                       (cond-> (if (:squint.compiler/no-rename (meta renamed))
+                                 (str renamed)
+                                 (munge** (str renamed)))
+                         tag (tagged-expr tag)))
+                     (let [alias (get aliases expr)]
+                       (or
+                        (when (contains? current-ns expr)
+                          (str (when (:repl env)
+                                 (str "globalThis." (munge current) "."))
+                               (get-in current-ns [:var-renames (munged-name expr)] (munged-name expr))))
+                        (when-let [refer-ns (get (:refers current-ns) expr)]
+                          (if (and (:repl env) (symbol? refer-ns)
+                                   (not (library-ns? (:target env) refer-ns)))
+                            ;; local ns: resolve through the provider's live
+                            ;; cell so redefs / HMR hot swaps stay visible
+                            (str "globalThis." (munge refer-ns) "."
+                                 (munged-name (get-in current-ns [:refer-renames expr] expr)))
+                            (str (when (:repl env)
+                                   (str "globalThis." (munge current) "."))
+                                 (munged-name expr))))
+                        (some-> (use-core-var! expr env) munge)
+                        (when alias
+                          (str (when (:repl env)
+                                 (str "globalThis." (munge current) "."))
+                               (alias-munge expr)))
+                        (let [m (munged-name expr)]
+                          m)))))]
+        ;; a reference to a dynamic var (earmuffed, not a local) reads the
+        ;; box's .val. Cherry too: its npm lib exports accessor boxes that
+        ;; proxy the real cljs.core vars.
+        (cond-> expr
+          (and (dynamic-name? orig-sym)
+               (not (contains? (:var->ident env) orig-sym)))
+          (str ".val"))))))
+
 (defmethod emit #?(:clj clojure.lang.Symbol :cljs Symbol) [expr env]
   (if (:quote env)
     ;; squint has no symbol type; like keywords, quoted symbols compile to
@@ -615,169 +812,8 @@
                    env)
       (emit-return (escape-jsx (emit (str expr) (dissoc env :quote)) env)
                    env))
-    (let [ns-state @(:ns-state env)
-          current (:current ns-state)
-          current-ns (get ns-state current)
-          aliases (:aliases current-ns)
-          ;; a dotted class ref like cljs.core.UUID resolves to the core
-          ;; module member, like in CLJS
-          expr (if (and (simple-symbol? expr)
-                        (or (str/starts-with? (str expr) "cljs.core.")
-                            (str/starts-with? (str expr) "clojure.core.")))
-                 (let [s (str expr)
-                       suffix (if (str/starts-with? s "cljs.core.")
-                                (subs s 10)
-                                (subs s 13))]
-                   (symbol "cljs.core" suffix))
-                 expr)
-          ;; my.ns.P -> my.ns/P after aliases, locals and vars, like CLJS
-          expr (or (when (and (simple-symbol? expr)
-                              (not (contains? aliases expr)))
-                     (let [s (str expr)
-                           i (str/last-index-of s ".")]
-                       (when (and i (pos? i) (< i (dec (count s))))
-                         (let [prefix (subs s 0 i)
-                               head (symbol (first (str/split s #"\." 2)))]
-                           (when (and (not (contains? (:var->ident env) head))
-                                      (not (contains? current-ns head))
-                                      (not (get (:refers current-ns) head))
-                                      (not (maybe-core-var head env))
-                                      (or (= prefix (str current))
-                                          (contains? aliases (symbol (alias-munge prefix)))))
-                             (symbol prefix (subs s (inc i))))))))
-                   expr)]
-      (if (and (simple-symbol? expr)
-               (not (contains? aliases expr))
-               (str/includes? (str expr) "."))
-        (let [[fname path] (str/split (str expr) #"\." 2)
-              fname (symbol fname)]
-          (emit-return (escape-jsx (str (emit fname (dissoc (expr-env env) :jsx))
-                                        "." (munge** path)) env)
-                       env))
-        (let [orig-sym expr
-              munged-name (fn [expr] (munge* (name expr)))
-              expr (if-let [sym-ns (some-> (namespace expr) munge)]
-                     (let [sn (symbol (name expr))
-                           ns-sym (symbol sym-ns)]
-                       (or (when (= (namespace expr) (str current))
-                             (str (when (:repl env)
-                                    (str "globalThis." (munge current) "."))
-                                  (get-in current-ns [:var-renames (munged-name sn)] (munged-name sn))))
-                           (when (or (= "cljs.core" sym-ns)
-                                     (= "clojure.core" sym-ns)
-                                     ;; a core ns binds no module, so an alias of
-                                     ;; one resolves to the core var too
-                                     (implicit-core-ns? ns-sym)
-                                     (implicit-core-ns?
-                                      (get-in ns-state [current :ns-aliases ns-sym])))
-                             (some-> (use-core-var! sn env) munge))
-                           (when (= "js" sym-ns)
-                             (munge** (name expr)))
-                           (when-let [resolved-ns (get (:aliases env) ns-sym)]
-                             (str (if (symbol? resolved-ns)
-                                    (munge resolved-ns)
-                                    sym-ns)
-                                  "."
-                                  (munged-name sn)))
-                           (when-let [resolved-alias
-                                     (or (when (contains? aliases ns-sym)
-                                           sym-ns)
-                                         ;; also check alias-munged form for dotted namespaces
-                                         ;; e.g. my.macros/foo -> my_DOT_macros
-                                         (let [am (alias-munge sym-ns)]
-                                           (when (contains? aliases (symbol am))
-                                             am)))]
-                             ;; when a local binding or param shadows the alias
-                             ;; (same name), the short alias would resolve to the
-                             ;; local in JS; use the collision-proof full-ns alias
-                             (let [ns-state @(:ns-state env)
-                                   full-ns (when (or (contains? (:var->ident env) ns-sym)
-                                                     (contains? (get-in ns-state [(:current ns-state) :refers])
-                                                                ns-sym))
-                                             (get-in ns-state [(:current ns-state) :ns-aliases ns-sym]))]
-                               (str
-                                (when (:repl env)
-                                  (str "globalThis." (munge current) "."))
-                                (if full-ns (alias-munge (str full-ns)) (alias-munge resolved-alias)) "."
-                                (if (contains? (get-in ns-state [(:current ns-state) :js-aliases]) ns-sym)
-                                  (munge** (name sn))
-                                  (munged-name sn)))))
-                           (let [ns (namespace expr)
-                                 munged (munge ns)
-                                 nm (name expr)
-                                 ;; auto-import: if ns resolves to a file, generate import on the fly
-                                 auto-alias (alias-munge ns)
-                                 ;; library nss (e.g. clojure.test from test macros) win over :resolve-ns, like in the ns form
-                                 resolved (let [ns-sym (symbol ns)]
-                                            (if (library-ns? (:target env) ns-sym)
-                                              (resolve-ns env ns-sym)
-                                              (when-let [rns (:resolve-ns env)]
-                                                (rns ns-sym))))
-                                 _ (when (and resolved (not (contains? aliases (symbol auto-alias))))
-                                     (when-let [imports (:imports env)]
-                                       (swap! imports str
-                                              (if (:repl env)
-                                                (let [mns (munge current)]
-                                                  (str (statement (format "var %s = await import('%s')" auto-alias resolved))
-                                                       ;; ensure the ns object exists before assigning onto it - the ns
-                                                       ;; form also emits this guard, but our auto-import may land first.
-                                                       (statement (format "globalThis.%s = globalThis.%s || {}" mns mns))
-                                                       (statement (format "globalThis.%s.%s = %s" mns auto-alias auto-alias))))
-                                                (statement (format "import * as %s from '%s'" auto-alias resolved)))))
-                                     (swap! (:ns-state env)
-                                            (fn [ns-state]
-                                              (let [current (:current ns-state)]
-                                                (update-in ns-state [current :aliases]
-                                                           (fn [a] ((fnil assoc {}) a (symbol auto-alias) (str resolved))))))))]
-                             (if (and resolved (not (and (:repl env) (= "Math" munged))))
-                               (str (when (:repl env)
-                                      (str "globalThis." (munge current) "."))
-                                    auto-alias "." (munged-name (symbol nm)))
-                               (if (and (:repl env) (not= "Math" munged))
-                                 (let [ns-state (some-> env :ns-state deref)]
-                                   (if (get-in ns-state [(symbol ns) (symbol nm)])
-                                     (str (munge ns) "." (munge nm))
-                                     (str "globalThis." (munge current) "." munged "." (munge nm))))
-                                 (str munged "." (munge (name expr))))))))
-                     (if-let [renamed (get (:var->ident env) expr)]
-                       (let [tag (:tag (meta renamed))]
-                         (cond-> (if (:squint.compiler/no-rename (meta renamed))
-                                   (str renamed)
-                                   (munge** (str renamed)))
-                           tag (tagged-expr tag)))
-                       (let [alias (get aliases expr)]
-                         (or
-                          (when (contains? current-ns expr)
-                            (str (when (:repl env)
-                                   (str "globalThis." (munge current) "."))
-                                 (get-in current-ns [:var-renames (munged-name expr)] (munged-name expr))))
-                          (when-let [refer-ns (get (:refers current-ns) expr)]
-                            (if (and (:repl env) (symbol? refer-ns)
-                                     (not (library-ns? (:target env) refer-ns)))
-                              ;; local ns: resolve through the provider's live
-                              ;; cell so redefs / HMR hot swaps stay visible
-                              (str "globalThis." (munge refer-ns) "."
-                                   (munged-name (get-in current-ns [:refer-renames expr] expr)))
-                              (str (when (:repl env)
-                                     (str "globalThis." (munge current) "."))
-                                   (munged-name expr))))
-                          (some-> (use-core-var! expr env) munge)
-                          (when alias
-                            (str (when (:repl env)
-                                   (str "globalThis." (munge current) "."))
-                                 (alias-munge expr)))
-                          (let [m (munged-name expr)]
-                            m)))))]
-          ;; a reference to a dynamic var (earmuffed, not a local) reads the
-          ;; box's .val. Cherry too: its npm lib exports accessor boxes that
-          ;; proxy the real cljs.core vars.
-          (emit-return (escape-jsx
-                        (cond-> expr
-                          (and (dynamic-name? orig-sym)
-                               (not (contains? (:var->ident env) orig-sym)))
-                          (str ".val"))
-                        env)
-                       env))))))
+    (let [t (cast-type expr env)]
+      (emit-return (escape-jsx (cond->> (emit-reference expr env) t (cast-expr t)) env) env))))
 
 (defn save-pragma [env next-t]
   (let [p (:pragmas env)
@@ -1754,7 +1790,7 @@
                      (let [env (update env :var->ident (fn [m]
                                                          (-> m
                                                              (assoc binding (gensym (munge binding))))))]
-                       (ast/raw "catch(" (emit binding (expr-env env)) "){\n"
+                       (ast/raw "catch(" (emit (jsdoc/untag binding) (expr-env env)) "){\n"
                             (emit-do env catch-body)
                             "}\n")))
                    (when-let [[_ & finally-body] (first finally-clause)]

@@ -580,7 +580,7 @@ In a `defclass`, a tag on a field, on a constructor or method parameter, or on a
 
 In a `defprotocol`, and in a method of a `deftype`, `defrecord`, `reify`, `extend-type` or `extend-protocol`, a tag on a parameter declares its type, and a tag on the method's name or an argument vector declares its return type. In a `deftype` or `defrecord`, a tag on a field declares the type of the constructor's parameter.
 
-A tag on a call, an interop form, an operator or an awaited value casts its value, like a type hint in Clojure: `^number (get m :a)` compiles to `/** @type {number} */ (squint_core.get(m, "a"))`. `tsc` only checks that the two types overlap. A tag on a symbol, or on another form such as `let`, `if` or `->`, is not a cast.
+A tag on a symbol, a call, an interop form, an operator, an awaited value, a `fn` form or a `js*` form casts its value, like a type hint in Clojure: `^number (get m :a)` compiles to `/** @type {number} */ (squint_core.get(m, "a"))`, and `(.toFixed ^number x)` to `/** @type {number} */ (x).toFixed()`. A tag on a macro, or on `let`, `if`, `do`, `case`, `try` or another form that may compile to statements, casts each value the form results in except `nil`, where squint emits it, so the code around the casts doesn't change: `^number (if (pos? n) (recur (dec n)) n)` still compiles to an `if` with `continue`, and returns `/** @type {number} */ (n)`. `tsc` only checks that the two types overlap.
 
 `:require-types` in `ns` imports the types of a JavaScript module and nothing at runtime. It emits a JSDoc `@import`, which needs TypeScript 5.5 or later. A tag qualified with its alias names a type of the module, and so does a tag qualified with the alias of an `:as` require:
 

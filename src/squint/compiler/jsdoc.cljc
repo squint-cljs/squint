@@ -50,6 +50,13 @@
   [m]
   (or (:squint.compiler/jsdoc-tag m) (:tag m)))
 
+(defn untag
+  "Returns the binding symbol sym without its tag, for code that uses the
+  binding as a reference: a binding's tag declares its type, and under :jsdoc
+  a tag on a reference casts it."
+  [sym]
+  (vary-meta sym dissoc :tag))
+
 (defn return-tag
   "Returns the tag that declares the return type of the arity of a fn with
   the argument vector params, where tag is the tag on the fn's name: a tag on

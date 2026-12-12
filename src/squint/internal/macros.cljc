@@ -18,6 +18,7 @@
   (:require [clojure.core :as cc]
             [clojure.string :as str]
             [squint.compiler-common :as-alias ana]
+            [squint.compiler.jsdoc :as jsdoc]
             #?(:clj [squint.internal.defmacro :as core]))
   #?(:cljs (:require-macros [squint.internal.defmacro :as core])))
 
@@ -48,7 +49,7 @@
   `(let [~name ~expr
          ~@(interleave (repeat name) (butlast forms))]
      ~(if (empty? forms)
-        name
+        (jsdoc/untag name)
         (last forms))))
 
 (defn core-comment
@@ -63,7 +64,7 @@
         n-sym (gensym "n")]
     `(let [~n-sym ~n
            ~(with-meta i {:mutable true}) 0]
-       ~(list 'js* "for (;~{}<~{};~{}++) {\n~{}\n}" i n-sym i
+       ~(list 'js* "for (;~{}<~{};~{}++) {\n~{}\n}" (jsdoc/untag i) n-sym (jsdoc/untag i)
               (list* 'do body))
        nil)))
 
@@ -808,7 +809,7 @@
                         {:tag tag :squint.compiler/jsdoc-tag "any"})
               [params args kvs] (lift-args xs)]
           (with-meta `(^:=> (fn [~obj-sym ~@params]
-                              (assoc! ~obj-sym ~@kvs)) ~x ~@args)
+                              (assoc! ~(jsdoc/untag obj-sym) ~@kvs)) ~x ~@args)
             ;; TODO: we shouldn't have to add a tag here with function return
             ;; tag inference, which isn't yet available, but within reach
             {:tag tag :transient transient}))
@@ -869,8 +870,8 @@
            `(^:=> (fn [~obj-sym ~key-sym ~@params]
                     ~(list 'js* "(~{} in ~{} ? ~{} : ~{})"
                            key-sym
-                           obj-sym
-                           `(cljs.core/aget ~obj-sym ~key-sym)
+                           (jsdoc/untag obj-sym)
+                           `(cljs.core/aget ~(jsdoc/untag obj-sym) ~key-sym)
                            not-found)) ~x ~b ~@args)))
        (let [[fn _ & tail] &form]
          (with-meta

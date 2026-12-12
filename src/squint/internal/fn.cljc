@@ -151,7 +151,7 @@
                                            methods))
        (let [~(with-meta name {:mutable true :squint.compiler/jsdoc-tag "any"}) nil
              ~@impl-binds]
-         (set! ~name ~(with-meta
+         (set! ~(jsdoc/untag name) ~(with-meta
                         `(fn [~(facade-rest-param args-sym)]
                            (cljs.core/this-as ~this-sym
                              (case (.-length ~args-sym)
@@ -159,8 +159,8 @@
                                ~default-case)))
                         facade-fn-meta))
          ~@(when variadic
-             [(stash-variadic env name (:impl-sym variadic))])
-         ~name))))
+             [(stash-variadic env (jsdoc/untag name) (:impl-sym variadic))])
+         ~(jsdoc/untag name)))))
 
 (defn- variadic-fn? [fdecl]
   (and (= 1 (count fdecl))
