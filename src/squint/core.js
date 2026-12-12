@@ -4545,7 +4545,7 @@ export function pop_BANG_(v) {
 
 // like CLJS, update-keys and update-vals return a hash map for a sorted map or a record
 function emptyUpdated(m) {
-  return m instanceof SortedMap ? new Map() : record_QMARK_(m) ? {} : empty(m);
+  return isSortedMap(m) ? new Map() : record_QMARK_(m) ? {} : empty(m);
 }
 
 export function update_keys(m, f) {
