@@ -770,6 +770,24 @@
             (assoc (meta &form)
                    :squint.compiler/skip-macro true)))))))
 
+(defn- lift-args
+  "Returns [params args forms] for an IIFE whose body evaluates forms. If forms
+  has a form other than a literal or a symbol, every form but the literals
+  becomes an argument of the IIFE, so it is evaluated in order before the body
+  runs, like the arguments of a call, and an await or yield in it stays in the
+  enclosing function."
+  [forms]
+  (let [literal? #(or (nil? %) (constant? %))]
+    (if (every? #(or (literal? %) (symbol? %)) forms)
+      [[] [] forms]
+      (reduce (fn [[params args forms] form]
+                (if (literal? form)
+                  [params args (conj forms form)]
+                  (let [param (gensym)]
+                    [(conj params param) (conj args form) (conj forms param)])))
+              [[] [] []]
+              forms))))
+
 (core/defmacro assoc!-inline [x & xs]
   (cc/when-not (and (even? (count xs)) (seq xs))
     (throw (ex-info "assoc! expects a collection followed by key/value pairs" {:form &form})))
@@ -784,9 +802,10 @@
     (if (= 'object tag)
       (if-not (symbol? x*)
         (let [obj-sym (with-meta (gensym)
-                        {:tag tag})]
-          (with-meta `(^:=> (fn [~obj-sym]
-                              (assoc! ~obj-sym ~@xs)) ~x)
+                        {:tag tag})
+              [params args kvs] (lift-args xs)]
+          (with-meta `(^:=> (fn [~obj-sym ~@params]
+                              (assoc! ~obj-sym ~@kvs)) ~x ~@args)
             ;; TODO: we shouldn't have to add a tag here with function return
             ;; tag inference, which isn't yet available, but within reach
             {:tag tag :transient transient}))
@@ -841,13 +860,14 @@
                not-found)
          (let [obj-sym (with-meta (gensym)
                          {:tag tag})
-               key-sym (gensym)]
-           `(^:=> (fn [~obj-sym ~key-sym]
+               key-sym (gensym)
+               [params args [not-found]] (lift-args [not-found])]
+           `(^:=> (fn [~obj-sym ~key-sym ~@params]
                     ~(list 'js* "(~{} in ~{} ? ~{} : ~{})"
                            key-sym
                            obj-sym
                            `(cljs.core/aget ~obj-sym ~key-sym)
-                           not-found)) ~x ~b)))
+                           not-found)) ~x ~b ~@args)))
        (let [[fn _ & tail] &form]
          (with-meta
            (list* fn x tail)

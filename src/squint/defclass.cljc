@@ -165,7 +165,7 @@
                  "const " (emit-fn this-arg env) " = this;\n"
                  "const self__ = this;"
                  (let [ret-val (last body)
-                       ret-ctx (assoc env :context :return :top-level false)
+                       ret-ctx (assoc env :context (if set? :statement :return) :top-level false)
                        non-ret-vals (butlast body)
                        non-ret-ctx (assoc env :context :statement :top-level false)]
                    (ast/raw (mapv #(ast/raw (emit-fn % non-ret-ctx) ";\n") non-ret-vals)

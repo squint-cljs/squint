@@ -1566,6 +1566,10 @@ with `backticks`")))]
   (testing "other types"
     (is (thrown? js/Error (jsv! '(assoc! "foo" 1 2))))))
 
+(deftest iife-yield-test
+  (is (= 2 (jsv! "(defn ^:gen g [] (assoc {:a 1} :b (js-yield 1))) (let [it (g)] (.next it) (:b (.-value (.next it 2))))")))
+  (is (= 2 (jsv! "(defn ^:gen g [] (get {:a 1} :b (js-yield 1))) (let [it (g)] (.next it) (.-value (.next it 2)))"))))
+
 (deftest assoc-bang-index-test
   (testing "assoc! validates a vector index, like assoc"
     (is (eq [9 0] (jsv! "(assoc! [9] 1 0)")))
@@ -2169,6 +2173,7 @@ with `backticks`")))]
                      (vec (take 20 directions)))))))
 
 (deftest interleave-test
+  (is (eq [] (jsv! '(vec (interleave)))))
   (is (eq [] (jsv! '(vec (interleave nil nil)))))
   (is (eq [] (jsv! '(vec (interleave [1 2] nil)))))
   (is (eq [] (jsv! '(vec (interleave [1 2 3] nil)))))
@@ -3600,6 +3605,7 @@ globalThis.foo.fs = fs;")))))
   (testing "getters and setters"
     (is (str/includes? (jss! "(defclass A Object (^:get x [this] 1))") "get x("))
     (is (str/includes? (jss! "(defclass A Object (^:set x [this v] v))") "set x("))
+    (is (not (str/includes? (jss! "(defclass A Object (^:set x [this v] v))") "return")))
     (is (str/includes? (jss! "(defclass A Object (^:static ^:get x [this] 1))") "static get x("))
     (is (= 6 (jsv! "(defclass A (field -y 3) (constructor [this]) Object (^:get doubled [this] (* 2 -y)))
                     (.-doubled (new A))")))
