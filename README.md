@@ -530,7 +530,7 @@ return (1 + x);
 
 Every module of squint's runtime ships TypeScript declarations, generated from JSDoc in its source, so `tsc` also checks calls into squint's libraries and types the locals that map destructuring binds.
 
-Squint also annotates the code it generates around functions, `assoc`, `assoc!` and `get`, so `tsc --strict` accepts that code.
+Squint also annotates the code it generates around functions, `assoc`, `assoc!`, `get` and `this-as`, and for protocols, `extend-type`, `extend-protocol`, `deftype`, `defrecord` and `reify`, so `tsc --strict` accepts that code, except a `this-as` that squint wraps in a nested `function*` inside a generator function.
 
 `squint check` runs the project's `tsc` over the compiled JavaScript, and uses the source maps to report each diagnostic at its `.cljs` location. The project's `tsconfig.json` sets `allowJs` and `checkJs` and includes the compiled files:
 
@@ -577,6 +577,8 @@ In a `defclass`, a tag on a field, on a constructor or method parameter, or on a
   Object
   (^string describe [this] label))
 ```
+
+In a `defprotocol`, and in a method of a `deftype`, `defrecord`, `reify`, `extend-type` or `extend-protocol`, a tag on a parameter declares its type, and a tag on the method's name or an argument vector declares its return type. In a `deftype` or `defrecord`, a tag on a field declares the type of the constructor's parameter.
 
 A tag on a call, an interop form, an operator or an awaited value casts its value, like a type hint in Clojure: `^number (get m :a)` compiles to `/** @type {number} */ (squint_core.get(m, "a"))`. `tsc` only checks that the two types overlap. A tag on a symbol, or on another form such as `let`, `if` or `->`, is not a cast.
 

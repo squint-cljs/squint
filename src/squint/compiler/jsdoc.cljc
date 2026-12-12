@@ -50,6 +50,13 @@
   [m]
   (or (:squint.compiler/jsdoc-tag m) (:tag m)))
 
+(defn return-tag
+  "Returns the tag that declares the return type of the arity of a fn with
+  the argument vector params, where tag is the tag on the fn's name: a tag on
+  params overrides tag."
+  [params tag]
+  (or (:tag (meta params)) tag))
+
 (defn box-type
   "Returns the type of the box a dynamic var holds its value of type t in, or
   nil if t is nil."
@@ -60,6 +67,15 @@
   "Returns the comment that gives the expression or parameter after it type t."
   [t]
   (str "/** @type {" t "} */ "))
+
+(defn any-cast
+  "Returns form cast to any under :jsdoc, else form. Squint uses it for
+  generated code that tsc can't type, such as a lookup under null or under a
+  symbol."
+  [env form]
+  (if (:jsdoc env)
+    (list 'cljs.core/js* (str (type-comment "any") "(~{})") form)
+    form))
 
 (defn fn-comment
   "Returns the comment that goes before a function expression, or nil if it

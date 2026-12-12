@@ -46,3 +46,29 @@
 (defn imports [^t/Person p]
   (js* "// @ts-expect-error: a Person's name is a string")
   (.toFixed (.-name p)))
+
+;; the code squint generates for protocols and types type-checks under strict
+(defprotocol IShape
+  (area [^any this]))
+
+(deftype Square [^number side]
+  IShape
+  (area [^any this] (* side side)))
+
+(defrecord Circle [^number r]
+  IShape
+  (area [^any this] (* 3 r r)))
+
+(extend-type nil
+  IShape
+  (area [^any this] 0))
+
+(defprotocol ILength
+  (len [^string this]))
+
+(extend-type string
+  ILength
+  (len [^string this] (.-length this)))
+
+(defn ^number protocols [^number n]
+  (+ (area (Square. n)) (area (->Circle n)) (area (reify IShape (area [^any this] n))) (area nil) (len "a")))

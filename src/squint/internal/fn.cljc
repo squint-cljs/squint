@@ -99,8 +99,10 @@
         gen (:gen meta)
         returns (::returns meta)
         template (::template meta)
+        this (:squint.compiler/jsdoc-this meta)
         fmeta (cond-> {:async async :gen gen}
-                template (assoc ::template template))
+                template (assoc ::template template)
+                this (assoc :squint.compiler/jsdoc-this this))
         name (or name (gensym "f"))
         args-sym (gensym "args")
         rest-sym (gensym "rest")
@@ -109,9 +111,8 @@
                               clean (vec (remove '#{&} sig))
                               sig-meta (clojure.core/meta sig)]
                           {:body body
-                           ;; an arity's own return tag overrides the name's
                            :sig-meta (cond-> sig-meta
-                                       (and returns (not (:tag sig-meta))) (assoc :tag returns))
+                                       returns (assoc :tag (jsdoc/return-tag sig returns)))
                            :variadic? variadic?
                            :impl-sym (gensym "impl")
                            :fixed (if variadic? (subvec clean 0 (dec (count clean))) clean)
@@ -168,7 +169,7 @@
 (defn- variadic-fn [name meta [[arglist & body] :as _fdecl] env]
   (let [async (:async meta)
         gen (:gen meta)
-        returns (or (:tag (clojure.core/meta arglist)) (::returns meta))
+        returns (jsdoc/return-tag arglist (::returns meta))
         template (::template meta)
         ;; no-rename so the recursive self-reference from impl resolves
         name (with-meta (munge (or name (gensym "f")))
@@ -182,8 +183,10 @@
         fixed-syms (mapv (fn [_] (facade-param (gensym "arg"))) fixed)
         rest-sym (gensym "rest")
         impl (gensym "impl")
+        this (:squint.compiler/jsdoc-this meta)
         fmeta (cond-> {:async async :gen gen}
-                template (assoc ::template template))]
+                template (assoc ::template template)
+                this (assoc :squint.compiler/jsdoc-this this))]
     ;; native rest params for direct calls; the seq-taking impl is stashed under
     ;; the squint$lang$variadic property so apply can pass an unrealized rest seq
     ;; (lazy, no spread). empty rest -> nil (CLJS-compat). @__PURE__ keeps the def
@@ -258,10 +261,11 @@
         m (cond-> m
             async? (assoc :async true)
             gen? (assoc :gen true))
-        ;; the arities take their return type and :template from the name, or from a defn through mf
+        ;; the arities take their return type and :template from the name, or from a defn through mf, and the type of this from mf
         facade-meta (assoc m
                            ::returns (or (:tag m) (when (::def mf) (:tag mf)))
-                           ::template (or (:template m) (::template mf)))
+                           ::template (or (:template m) (::template mf))
+                           :squint.compiler/jsdoc-this (:squint.compiler/jsdoc-this mf))
         new-sigs (map psig sigs)
         env (jsdoc/add-type-params &env (::template facade-meta))]
     (cond

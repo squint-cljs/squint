@@ -166,7 +166,7 @@
               (fn []
                 (ast/raw
                  (when (and (:jsdoc env) (not set?))
-                   (jsdoc/fn-comment {:returns (jsdoc/tag->type (jsdoc/aliases env) (:type-params env) (or (:tag (meta sig)) (:tag mf)))}))
+                   (jsdoc/fn-comment {:returns (jsdoc/tag->type (jsdoc/aliases env) (:type-params env) (jsdoc/return-tag sig (:tag mf)))}))
                  (when static?
                    "static ")
                  (when async?

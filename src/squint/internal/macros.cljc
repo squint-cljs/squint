@@ -458,7 +458,9 @@
 
 (defn core-this-as
   "Defines a scope where JavaScript's implicit \"this\" is bound to the name provided."
-  [_ _ name & body]
+  [_ env name & body]
+  (when-let [mark-this (:this-as-callback env)]
+    (mark-this))
   `(let [~name ~(js-this)]
      ~@body))
 

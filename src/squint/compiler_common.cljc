@@ -1657,10 +1657,10 @@
    {:this (:squint.compiler/jsdoc-this opts)
     :template template
     :returns (jsdoc/tag->type (jsdoc/aliases env) (:type-params env)
-                              (or (:tag (meta signature))
-                                  (:tag (meta name))
-                                  (when (:squint.internal.fn/def opts)
-                                    (:tag opts))))}))
+                              (jsdoc/return-tag signature
+                                                (or (:tag (meta name))
+                                                    (when (:squint.internal.fn/def opts)
+                                                      (:tag opts)))))}))
 
 (defn emit-function* [env expr opts]
   (let [name (when (symbol? (first expr)) (first expr))
@@ -1673,9 +1673,12 @@
         arrow? (or (:arrow env) (:=> (meta signature)))
         ;; a defn, and the impls of a multi-arity or variadic fn, carry the :template in opts
         template (or (:template (meta name)) (:squint.internal.fn/template opts))
+        this-as? (volatile! false)
         env (-> env
                 (assoc :arrow arrow?)
-                (jsdoc/add-type-params template))
+                (jsdoc/add-type-params template)
+                ;; a this-as in an arrow fn binds the this of the fn around it
+                (cond-> (and (:jsdoc env) (not arrow?)) (assoc :this-as-callback #(vreset! this-as? true))))
         omit? (and (= :statement (:context env))
                    (nil? name))]
     (when-not omit?
@@ -1695,7 +1698,8 @@
               (let [body (rest expr)]
                 (emit-function env nil signature body)))
             (cond-> (:jsdoc env)
-              (assoc ::ast/leading-comment (fn-jsdoc env name signature template opts)))
+              (assoc ::ast/leading-comment (fn-jsdoc env name signature template
+                                                    (cond-> opts @this-as? (assoc :squint.compiler/jsdoc-this "any")))))
             (cond-> (and
                      (not (:squint.internal.fn/def opts))
                      (= :expr (:context env))) (wrap-parens))
@@ -2234,10 +2238,10 @@
         fields* (second (reduce (fn [[seen acc] f]
                                   (let [m (str (munge f))
                                         m (if (seen m) (str m "$" (count acc)) m)]
-                                    [(conj seen m) (conj acc (symbol m))]))
+                                    [(conj seen m) (conj acc (with-meta (symbol m) (meta f)))]))
                                 [#{} []] fields))]
     (ast/raw "var " (munge t)
-             " = function " (comma-list fields*) " {\n"
+             " = function " (comma-list (map #(emit-param env %) fields*)) " {\n"
              (str/join "\n"
                        (map (fn [fld]
                               (str "this." fld " = " fld ";"))

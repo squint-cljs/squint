@@ -5,6 +5,7 @@
    [clojure.core :as core]
    [clojure.string :as str]
    [squint.compiler-common :as cc]
+   [squint.compiler.jsdoc :as jsdoc]
    [squint.compiler.utils :as utils]
    [squint.internal.protocols :as p]))
 
@@ -96,13 +97,15 @@
        (new ~rname ~@field-values))))
 
 (core/defn- build-map-factory
-  [rsym rname fields]
+  [env rsym rname fields]
   (core/let [fn-name (with-meta (symbol (core/str 'map-> rsym))
                        (assoc (meta rsym) :factory :map))
              docstring (core/str "Factory function for " rname ", taking a map of keywords to field values.")
-             ms 'm]
+             ms (with-meta 'm {:squint.compiler/jsdoc-tag "any"})
+             ;; bound once, as an r# inside an unquote isn't the callback's r#
+             [r k v] `[r# k# v#]]
     `(defn ~fn-name ~docstring [~ms]
-       (reduce-kv (fn [r# k# v#] (cljs.core/unchecked-set r# k# v#) r#)
+       (reduce-kv (fn [~r ~k ~v] (cljs.core/unchecked-set ~(jsdoc/any-cast env r) ~k ~v) ~r)
                   (new ~rname ~@(map (core/fn [f] `(get ~ms ~(core/name f))) fields))
                   ~ms))))
 
@@ -118,9 +121,9 @@
   (core/when-let [atm (:need-record-import env)]
     (reset! atm true))
   (core/let [r t
-             params (map (core/comp utils/munge core/name) fields)
+             params (map (core/fn [f] (with-meta (symbol (utils/munge (core/name f))) (meta f))) fields)
              ctor-js (core/str "function " (utils/munge (core/str t))
-                               " (" (str/join ", " params) ") {\n"
+                               " (" (str/join ", " (map #(cc/emit-param env %) params)) ") {\n"
                                (apply core/str
                                       (map (core/fn [f p]
                                              (core/str "this[" (pr-str (core/name f)) "] = " p ";\n"))
@@ -141,7 +144,7 @@
           `(~'record-methods* ~fields
             (extend-type ~t ~@(dt->et t impls fields))))
        ~(build-positional-factory t r fields)
-       ~(build-map-factory t r fields)
+       ~(build-map-factory env t r fields)
        ~t)))
 
 (core/defn core-deftype
@@ -210,7 +213,8 @@
                           :protocols (collect-protocols impls &env)
                           :skip-protocol-flag fpps)
              obj `(new (squint.impl/hoist* ~t
-                         (deftype* ~t ~fields ~pmasks
+                         ;; the fields are every local in scope, and the hoisted constructor is outside their scope, so they are any
+                         (deftype* ~t ~(mapv #(cond-> % (symbol? %) (vary-meta assoc :squint.compiler/jsdoc-tag "any")) fields) ~pmasks
                            ~(core/when (seq impls)
                               `(extend-type ~t ~@(dt->et t impls fields)))))
                        ~@fields)]

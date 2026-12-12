@@ -5224,6 +5224,7 @@ new Foo();")
   (is (str/includes? (jsdoc! "(defn f [^array a ^set s ^object o ^js j] a)")
                      "function (/** @type {any[]} */ a, /** @type {Set<any>} */ s, /** @type {Record<string, any>} */ o, j) {"))
   (is (re-find #"function \(/\*\* @type \{\{a: number\}\} \*/ p__\d+\)" (jsdoc! "(defn f [^\"{a: number}\" {:keys [a]}] a)")))
+  (is (str/includes? (jsdoc! "(defn f [] (this-as t t))") "var f = /** @this {any} */ function () {"))
   (is (not (str/includes? (jss! "(defn ^number inc2 [^number x] (+ 1 x))") "/**"))))
 
 (deftest jsdoc-arities-test
@@ -5271,6 +5272,29 @@ new Foo();")
                      "return /** @type {number} */ (squint_core.get(m, \"a\"));"))
   (is (not (str/includes? (jsdoc! "(defn f [x y] (if (= x y) 2 3))") "@type")))
   (is (not (str/includes? (jsdoc! "(defn f [n] ^number (if (pos? n) (recur (dec n)) n))") "@type"))))
+
+(deftest jsdoc-protocols-test
+  (let [js (jsdoc! "(defprotocol P (p [this])) (extend-type nil P (p [this] 0)) (extend-type js/Date P (^string p [this] \"a\"))")]
+    (is (str/includes? js "(/** @type {any} */ (p)[/** @type {any} */ (null)]);"))
+    (is (str/includes? js "return (/** @type {any} */ (this$)[P_p])(this$)"))
+    (is (str/includes? js "(/** @type {any} */ (P)[/** @type {any} */ (null)] = true);"))
+    (is (re-find #"\(/\*\* @type \{any\} \*/ \(p\)\[/\*\* @type \{any\} \*/ \(null\)\] = f" js))
+    (is (str/includes? js "(/** @type {any} */ (Date.prototype)[(P[\"__sym\"])] = true);"))
+    (is (str/includes? js "(/** @type {any} */ (Date.prototype)[P_p] = f"))
+    (is (str/includes? js "(/** @this {any} @returns {string} */ function (this$) {")))
+  (is (re-find #"impl\d+_\d+ = \(/\*\* @this \{any\} \*/ function \(this\$, a\)"
+               (jsdoc! "(defprotocol P (p [this] [this a])) (extend-type js/Date P (p ([this] 1) ([this a] a)))")))
+  (is (re-find #"impl\d+_\d+ = \(/\*\* @this \{any\} \*/ function \(xs\)"
+               (jsdoc! "(deftype T [] Object (foo [this & xs] xs))"))))
+
+(deftest jsdoc-deftype-test
+  (is (str/includes? (jsdoc! "(deftype T [^number n])") "var T = function (/** @type {number} */ n) {"))
+  (is (re-find #"var Reify_\d+ = function \(/\*\* @type \{any\} \*/ n\) \{"
+               (jsdoc! "(defn f [^number n] (reify Object (toString [_] (str n))))")))
+  (let [js (jsdoc! "(defrecord R [^number x])")]
+    (is (str/includes? js "var R = function R (/** @type {number} */ x) {"))
+    (is (str/includes? js "var map__GT_R = function (/** @type {any} */ m) {"))
+    (is (re-find #"\(/\*\* @type \{any\} \*/ \(r__\d+__auto__\)\[k__\d+__auto__\] = v__\d+__auto__\);" js))))
 
 (deftest source-map-decode-test
   (testing "decode-mappings inverts encode"

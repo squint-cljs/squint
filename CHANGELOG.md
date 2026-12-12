@@ -11,6 +11,7 @@
 - [#1090](https://github.com/squint-cljs/squint/issues/1090): `:jsdoc` types the tagged fields, constructor and method parameters and method return values of a `defclass`
 - [#1090](https://github.com/squint-cljs/squint/issues/1090): under `:jsdoc` a tag on a call, an interop form, an operator or an awaited value, e.g. `^number (get m :a)`, casts its value to that type
 - ship TypeScript declarations for every runtime module, generated from JSDoc in the sources, so `tsc --checkJs` checks calls into squint's libraries
+- [#1090](https://github.com/squint-cljs/squint/issues/1090): `:jsdoc` annotates the code squint generates for protocols, `extend-type`, `extend-protocol`, `deftype`, `defrecord`, `reify` and `this-as`, and types a `deftype` or `defrecord` constructor from its field tags and a method's return from a tag on its name
 
 ## 0.16.218
 
