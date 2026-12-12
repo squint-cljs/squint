@@ -2169,6 +2169,7 @@ with `backticks`")))]
                      (vec (take 20 directions)))))))
 
 (deftest interleave-test
+  (is (eq [] (jsv! '(vec (interleave)))))
   (is (eq [] (jsv! '(vec (interleave nil nil)))))
   (is (eq [] (jsv! '(vec (interleave [1 2] nil)))))
   (is (eq [] (jsv! '(vec (interleave [1 2 3] nil)))))

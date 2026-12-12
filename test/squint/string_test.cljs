@@ -45,7 +45,8 @@
       (is (= "1a2b" (str/replace "a1b2" #"([a-z])(\d)" (fn [[_ l d]] (str d l)))))
       (is (= "a<12>" (str/replace "a12" #"\d+" (fn [m] (str "<" m ">")))))
       (is (= "a[1|nil]" (str/replace "a1" #"(x)?1" (fn [[m g]] (str "[" m "|" (pr-str g) "]")))))
-      (is (= "1a2b" (str/replace "a1b2" #"(?<l>[a-z])(\d)" (fn [[_ l d]] (str d l)))))))
+      (is (= "1a2b" (str/replace "a1b2" #"(?<l>[a-z])(\d)" (fn [[_ l d]] (str d l)))))
+      (is (= "Invalid match arg: 1" (try (str/replace "abc" 1 "x") (catch :default e e))))))
 
 (deftest-eval replace-first-test
   (do (ns foo (:require [squint.string :as str]
