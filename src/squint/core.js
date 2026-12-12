@@ -2424,6 +2424,7 @@ export function identity(x) {
 export function interleave(...colls) {
   const iters = colls.map((coll) => es6_iterator(iterable(coll)));
   return lazy(function* () {
+    if (iters.length === 0) return;
     while (true) {
       const res = [];
       for (const i of iters) {
