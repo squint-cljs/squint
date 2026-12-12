@@ -131,7 +131,7 @@ export function replace(s, match, replacement) {
       return replaceAll(s, match, replaceWith(replacement));
     }
   }
-  throw `Invalid match arg: $match`;
+  throw `Invalid match arg: ${match}`;
 }
 
 export function replace_first(s, match, replacement) {
