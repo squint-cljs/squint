@@ -102,6 +102,12 @@ function _isa(h, child, parent) {
   return false;
 }
 
+/**
+ * (isa? child parent) checks the global hierarchy, (isa? h child parent) the hierarchy h.
+ * @param {any} a
+ * @param {any} b
+ * @param {any} [c]
+ */
 export function isa_QMARK_(a, b, c) {
   if (c === undefined) return _isa(gh(), a, b);
   return _isa(toHierarchy(a), b, c);
@@ -140,6 +146,12 @@ function _deriveInto(h, tag, parent) {
   }
 }
 
+/**
+ * (derive tag parent) changes the global hierarchy and returns nil, (derive h tag parent) returns a new hierarchy.
+ * @param {any} a
+ * @param {any} b
+ * @param {any} [c]
+ */
 export function derive(a, b, c) {
   if (c === undefined) {
     // validation matches the CLJS asserts
@@ -183,6 +195,12 @@ function cloneHierarchy(h) {
   return out;
 }
 
+/**
+ * (underive tag parent) changes the global hierarchy and returns nil, (underive h tag parent) returns a new hierarchy.
+ * @param {any} a
+ * @param {any} b
+ * @param {any} [c]
+ */
 export function underive(a, b, c) {
   const [h, tag, parent] = c === undefined ? [gh(), a, b] : [checkHierarchy(a), b, c];
   const pairs = [];
@@ -216,8 +234,23 @@ function hAnd(a, b, field) {
   const s = m.get(key);
   return s && s.size ? new Set(s) : null;
 }
+/**
+ * (parents tag) reads the global hierarchy, (parents h tag) the hierarchy h.
+ * @param {any} a
+ * @param {any} [b]
+ */
 export function parents(a, b)     { return hAnd(a, b, 'parents'); }
+/**
+ * (ancestors tag) reads the global hierarchy, (ancestors h tag) the hierarchy h.
+ * @param {any} a
+ * @param {any} [b]
+ */
 export function ancestors(a, b)   { return hAnd(a, b, 'ancestors'); }
+/**
+ * (descendants tag) reads the global hierarchy, (descendants h tag) the hierarchy h.
+ * @param {any} a
+ * @param {any} [b]
+ */
 export function descendants(a, b) {
   // like CLJS: a constructor has no derive-based descendants, JS type
   // inheritance is not tracked

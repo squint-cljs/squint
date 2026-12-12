@@ -57,21 +57,82 @@
             ((requiring-resolve 'clojure.pprint/pprint)
              (into (sorted-map) entries))))))
 
-(defn compile-test-runtime
-  "Pre-compile the cljs.test runtime from its .cljs source so it ships in
-  the npm package and is available to local tests. Skips the compile
-  when test.js is already newer than its inputs — avoids reshuffling
-  gensym-numbered locals on unchanged sources, which would otherwise
-  produce a noisy diff on every build. Delete test.js (or touch a
-  listed source) to force a rebuild."
-  []
-  (let [target  "src/squint/test.js"
-        sources ["src/squint/test.cljs"
-                 "src/squint/internal/test.cljc"]]
+(defn- compile-runtime
+  "Compiles the .cljs source of a runtime module, with the compile options
+  opts, to the .js file next to it, so it ships in the npm package and is
+  available to local tests. Skips the compile when the .js file is already
+  newer than source and the files in deps — avoids reshuffling gensym-numbered
+  locals on unchanged sources, which would otherwise produce a noisy diff on
+  every build. Delete the .js file (or touch source) to force a rebuild."
+  [source deps & opts]
+  (let [target (str/replace source #"\.cljs$" ".js")]
     (if (or (not (fs/exists? target))
-            (seq (fs/modified-since target sources)))
-      (shell "node" "node_cli.js" "compile" "--extension" "js" "src/squint/test.cljs")
-      (println "[bb] test.js up to date — skipping recompile"))))
+            (seq (fs/modified-since target (cons source deps))))
+      (apply shell "node" "node_cli.js" "compile" "--extension" "js" (concat opts [source]))
+      (println "[bb]" (fs/file-name target) "up to date — skipping recompile"))))
+
+(defn compile-test-runtime
+  "Pre-compile the cljs.test runtime from its .cljs source."
+  []
+  (compile-runtime "src/squint/test.cljs" ["src/squint/internal/test.cljc"]))
+
+(defn compile-walk-runtime
+  "Compiles clojure.walk from walk.cljs with :jsdoc, so walk.js carries the
+  JSDoc of walk.cljs's type tags, which tsc generates walk.d.ts from."
+  []
+  (compile-runtime "src/squint/walk.cljs" [] "--jsdoc"))
+
+(def ^:private declared-modules
+  "The runtime modules besides src/squint/core.js that tsc generates a .d.ts
+  file for, from their JSDoc."
+  ["core.js" "string.js"
+   "src/squint/string.js" "src/squint/set.js" "src/squint/math.js" "src/squint/walk.js"
+   "src/squint/multi.js" "src/squint/record.js" "src/squint/html.js" "src/squint/edn.js"
+   "src/squint/test.js"])
+
+(defn- emit-declarations
+  "Runs tsc on modules, which writes the .d.ts file of each next to it. A .d.ts
+  file left from an earlier run is deleted first: tsc reads it in place of its
+  module, and refuses to overwrite it."
+  [modules]
+  (run! #(fs/delete-if-exists (str/replace % #"\.js$" ".d.ts")) modules)
+  (let [dir (fs/file ".work" "declarations")]
+    (fs/create-dirs dir)
+    (spit (fs/file dir "tsconfig.json")
+          (json/generate-string {:compilerOptions {:allowJs true :declaration true :emitDeclarationOnly true
+                                                   :strict true :module "nodenext" :target "es2022"
+                                                   :lib ["es2022" "dom"] :types []
+                                                   :rootDir "../.." :declarationDir "../.."}
+                                 :files (map #(str "../../" %) modules)}))
+    (shell "npx tsc -p" (str dir))))
+
+(defn- patch-core-declarations
+  "Adds to tsc's src/squint/core.d.ts the two things JSDoc can't express.
+  LazySeq extends a class that defclass returns, so tsc emits its base
+  without LazySeq's type argument. List, Reduced, Volatile and Eduction are
+  classes core.js doesn't export, so tsc emits them as local classes, which
+  the types of core's exports name; they are exported as types. Throws when
+  tsc's output no longer has the shape either change expects."
+  []
+  (let [path "src/squint/core.d.ts"
+        replace-once (fn [s match replacement]
+                       (let [match-count (count (re-seq (re-pattern (java.util.regex.Pattern/quote match)) s))]
+                         (when-not (= 1 match-count)
+                           (throw (ex-info (str "Expected one " (pr-str match) " in " path ", found " match-count) {})))
+                         (str/replace s match replacement)))]
+    (spit path (-> (slurp path)
+                   (replace-once "extends LazySeq_base {" "extends LazySeq_base<T> {")
+                   (replace-once "\nexport {};\n" "\nexport type { List, Reduced, Volatile, Eduction };\n")))))
+
+(defn generate-declarations
+  "Generates the .d.ts files of the runtime modules with tsc, from the JSDoc
+  in their sources. core.d.ts comes first, so that the other modules'
+  declarations name core's types through it, as users of core see them: tsc
+  can't name a class that core.js doesn't export, such as List."
+  []
+  (emit-declarations ["src/squint/core.js"])
+  (patch-core-declarations)
+  (emit-declarations declared-modules))
 
 (defn build-squint-npm-package []
   (fs/create-dirs ".work")
@@ -81,7 +142,9 @@
   (bump-lib-vars)
   (spit ".work/config-merge.edn" "{}")
   (shell "npx shadow-cljs --config-merge .work/config-merge.edn release squint")
-  (compile-test-runtime))
+  (compile-test-runtime)
+  (compile-walk-runtime)
+  (generate-declarations))
 
 (defn- bump-release!
   "Increments the patch version in package.json.
@@ -295,32 +358,49 @@
       ;; (run-tests 'synthetic.ns) macro must compile to a string lookup
       (assert (str/includes? out "Testing synthetic.ns") out))))
 
-(def declared-libs
-  "The libraries in src/squint that ship a .d.ts file."
-  ["core" "string" "set" "walk" "math"])
+(def annotated-libs
+  "The libraries in src/squint whose exports carry the JSDoc that tsc
+  generates their .d.ts files from. walk.js gets it from walk.cljs's tags."
+  ["core" "string" "set" "math" "walk"])
 
-(defn check-declared-exports
-  "Fails when a library exports a value at runtime that its .d.ts file doesn't
-  declare. Writes a module per library that reads each runtime export through
-  the declarations, and type-checks the modules with tsc."
+(defn- jsdoc-above?
+  "True when the lines before index i, past // comments, end with a JSDoc
+  block."
+  [lines i]
+  (some-> (->> (take i lines) reverse (remove #(str/starts-with? (str/trim %) "//")) first)
+          str/trimr
+          (str/ends-with? "*/")))
+
+(defn- unannotated-exports
+  "The names of the exports in the JavaScript source src that have no JSDoc:
+  an `export function`, `class` or `const` without a JSDoc block directly
+  above it, or, in compiled code, an exported var without JSDoc in its line.
+  An `export const x = y;` alias and a Symbol.for const need none, because
+  tsc infers their types."
+  [src]
+  (let [lines (vec (str/split-lines src))
+        exported-vars (set (some->> (re-find #"(?m)^export \{(.*)\}" src) second (re-seq #"[\w$]+")))]
+    (keep-indexed
+     (fn [i line]
+       (if-let [[_ export-name] (re-find #"^export (?:function|class|const) ([\w$]+)" line)]
+         (when-not (or (jsdoc-above? lines i)
+                       (re-find #"^export const [\w$]+ = [\w$]+;$" line)
+                       (str/includes? line "Symbol.for("))
+           export-name)
+         (when-let [[_ export-name] (re-find #"^var ([\w$]+) = " line)]
+           (when (and (exported-vars export-name) (not (str/includes? line "/**")))
+             export-name))))
+     lines)))
+
+(defn check-annotated-exports
+  "Fails when an export of a library in annotated-libs has no JSDoc, listing
+  each such export."
   []
-  (let [dir (fs/file ".work" "declared-exports")]
-    (fs/delete-tree dir)
-    (fs/create-dirs dir)
-    (doseq [lib declared-libs]
-      (let [path (str "../../src/squint/" lib ".js")
-            names (-> (shell {:dir dir :out :string} "node" "--input-type=module" "-e"
-                             (str "import * as m from '" path "'; console.log(Object.keys(m).join('\\n'))"))
-                      :out
-                      str/split-lines)]
-        (spit (fs/file dir (str lib ".mts"))
-              (str "import * as m from '" path "';\n"
-                   (str/join (map #(str "m." % ";\n") names))))))
-    (spit (fs/file dir "tsconfig.json")
-          (json/generate-string {:compilerOptions {:strict true :noEmit true :module "nodenext"
-                                                   :target "es2022" :types []}
-                                 :include ["*.mts"]}))
-    (shell "npx tsc -p" (str dir))))
+  (let [missing (for [lib annotated-libs
+                      export-name (unannotated-exports (slurp (str "src/squint/" lib ".js")))]
+                  (str lib "/" export-name))]
+    (when (seq missing)
+      (throw (ex-info (str "Exports without JSDoc: " (str/join ", " missing)) {})))))
 
 (defn- check-compiled
   "Compiles the .cljs files in dir with the compile options opts, type-checks
@@ -335,11 +415,13 @@
           (fs/delete f))))))
 
 (defn test-types
-  "Checks that the .d.ts declarations cover each library's runtime exports, and
-  type-checks the type tests in test/types, compiled with :jsdoc, and the
-  untyped code in test/types/untyped against the declarations."
+  "Checks that each export of the annotated libraries has JSDoc, generates the
+  .d.ts declarations from it, and type-checks the type tests in test/types,
+  compiled with :jsdoc, and the untyped code in test/types/untyped against the
+  declarations."
   [_]
-  (check-declared-exports)
+  (check-annotated-exports)
+  (generate-declarations)
   (check-compiled "test/types" "--jsdoc")
   (check-compiled "test/types/untyped"))
 
@@ -349,6 +431,7 @@
   (bump-core-vars)
   (shell "npx shadow-cljs --config-merge .work/config-merge.edn compile squint")
   (compile-test-runtime)
+  (compile-walk-runtime)
   (shell "node --expose-gc lib/squint_tests.js")
   (node-repl-tests/run-tests {})
   (node-cli-tests/run-tests {})

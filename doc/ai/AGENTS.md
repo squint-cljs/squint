@@ -36,7 +36,7 @@ Needs FOUR steps (e.g. `dedupe`):
    `edn-resource` macro (`slurp` at macroexpand, see
    `resources/squint/resource.clj`), so editing the edn alone does nothing
    until the shadow watch rebuilds `lib/cljs-runtime/squint.compiler.js`.
-4. Declare it in `src/squint/core.d.ts`, in the section for its area, and use `any` where a precise type would be wrong. `dedupe` has one overload for its transducer arity and one for its collection arity. `bb test:types`, which `bb test:node` runs, fails when an export of `core.js` has no declaration. An export of `string.js`, `set.js`, `walk.js` or `math.js` is declared in its own `.d.ts` file, which the same task checks.
+4. Annotate it with a JSDoc block above the export in `src/squint/core.js`: `@param` and `@returns`, or one `@overload` block per signature, with `any` where a precise type would be wrong. `dedupe` has one `@overload` for its transducer arity and one for its collection arity. `bb test:types`, which `bb test:node` runs, generates `core.d.ts` from the JSDoc with tsc and type-checks the type tests against it. Exports of `string.js`, `set.js` and `math.js` are annotated the same way, and the types of `walk.js` are tags in `walk.cljs`, which `bb test:node` compiles with `:jsdoc`. `bb test:types` fails when an export of `core.js`, `string.js`, `set.js`, `math.js` or `walk.js` has no JSDoc.
 
 Transducer-capable fns follow the `arguments.length === 0 -> return xform`
 pattern (see `filter`/`distinct` and their `*1` helpers). Use `_EQ_` for value

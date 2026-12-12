@@ -1,14 +1,48 @@
 import * as core from "./core.js";
+
+/**
+ * @type {number}
+ */
 export const E = Math.E;
+/**
+ * @type {number}
+ */
 export const PI = Math.PI;
+/**
+ * @type {number}
+ */
 export const DEGREES_TO_RADIANS = 0.017453292519943295;
+/**
+ * @type {number}
+ */
 export const RADIANS_TO_DEGREES = 57.29577951308232;
+/**
+ * @type {number}
+ */
 export const TWO_TO_THE_52 = 4503599627370496;
+/**
+ * @type {number}
+ */
 export const SIGNIFICAND_WIDTH32 = 21;
+/**
+ * @type {number}
+ */
 export const EXP_BIAS = 1023;
+/**
+ * @type {number}
+ */
 export const EXP_BITMASK32 = 2146435072;
+/**
+ * @type {number}
+ */
 export const EXP_MAX = 1023;
+/**
+ * @type {number}
+ */
 export const EXP_MIN = -1022;
+/**
+ * @returns {boolean}
+ */
 export function get_little_endian() {
   var a = new ArrayBuffer(4);
   var i = new Uint32Array(a);
@@ -16,56 +50,136 @@ export function get_little_endian() {
   i[0] = 857870592;
   return b[0] === 0;
 }
+/**
+ * @type {boolean}
+ */
 export const little_endian_QMARK_ = get_little_endian();
+/**
+ * @type {0 | 1}
+ */
 export const HI = little_endian_QMARK_ ? 1 : 0;
+/**
+ * @type {0 | 1}
+ */
 export const LO = 1 - HI;
+/**
+ * @type {number}
+ */
 export const INT32_MASK = 4294967295;
+/**
+ * @type {number}
+ */
 export const INT32_NON_SIGN_BIT = 2147483648;
+/**
+ * @type {number}
+ */
 export const INT32_NON_SIGN_BITS = 2147483647;
+/**
+ * Unsigned 32-bit a < b.
+ * @param {number} a
+ * @param {number} b
+ * @returns {boolean}
+ */
 export function u_LT_(a, b) {
   var ab = a >>> 28;
   var bb = b >>> 28;
   return ab < bb || ab === bb && (a & 268435455) < (b & 268435455);
 }
+/**
+ * @param {number} a
+ * @returns {number}
+ */
 export function sin(a) {
   return Math.sin(a);
 }
+/**
+ * @param {number} a
+ * @returns {number}
+ */
 export function cos(a) {
   return Math.cos(a);
 }
+/**
+ * @param {number} a
+ * @returns {number}
+ */
 export function tan(a) {
   return Math.tan(a);
 }
+/**
+ * @param {number} a
+ * @returns {number}
+ */
 export function asin(a) {
   return Math.asin(a);
 }
+/**
+ * @param {number} a
+ * @returns {number}
+ */
 export function acos(a) {
   return Math.acos(a);
 }
+/**
+ * @param {number} a
+ * @returns {number}
+ */
 export function atan(a) {
   return Math.atan(a);
 }
+/**
+ * @param {number} deg
+ * @returns {number}
+ */
 export function to_radians(deg) {
   return deg * 0.017453292519943295;
 }
+/**
+ * @param {number} r
+ * @returns {number}
+ */
 export function to_degrees(r) {
   return r * 57.29577951308232;
 }
+/**
+ * @param {number} a
+ * @returns {number}
+ */
 export function exp(a) {
   return Math.exp(a);
 }
+/**
+ * @param {number} a
+ * @returns {number}
+ */
 export function log(a) {
   return Math.log(a);
 }
+/**
+ * @param {number} a
+ * @returns {number}
+ */
 export function log10(a) {
   return Math.log10(a);
 }
+/**
+ * @param {number} a
+ * @returns {number}
+ */
 export function sqrt(a) {
   return Math.sqrt(a);
 }
+/**
+ * @param {number} a
+ * @returns {number}
+ */
 export function cbrt(a) {
   return Math.cbrt(a);
 }
+/**
+ * @param {number} x
+ * @returns {number}
+ */
 export function fabs(x) {
   var a = new ArrayBuffer(8);
   var d = new Float64Array(a);
@@ -75,6 +189,10 @@ export function fabs(x) {
   i[hi] = i[hi] & 2147483647;
   return d[0];
 }
+/**
+ * Negative zero followed by positive zero.
+ * @type {Float64Array}
+ */
 export const Zero = function() {
   var a = new ArrayBuffer(16);
   var d = new Float64Array(a);
@@ -84,12 +202,35 @@ export const Zero = function() {
   b[little_endian_QMARK_ ? 15 : 8] = -128;
   return d;
 }();
+/**
+ * @type {number}
+ */
 export const xpos = 0;
+/**
+ * @type {number}
+ */
 export const ypos = 1;
+/**
+ * @type {number}
+ */
 export const HI_x = 2 * 0 + HI;
+/**
+ * @type {number}
+ */
 export const LO_x = 2 * 0 + LO;
+/**
+ * @type {number}
+ */
 export const HI_y = 2 * 1 + HI;
+/**
+ * @type {number}
+ */
 export const LO_y = 2 * 1 + LO;
+/**
+ * @param {number} hx
+ * @param {number} lx
+ * @returns {number}
+ */
 export function ilogb(hx, lx) {
   if (hx < 1048576) {
     var hx_zero_QMARK_ = hx === 0;
@@ -113,6 +254,12 @@ export function ilogb(hx, lx) {
     return (hx >> 20) - 1023;
   }
 }
+/**
+ * @param {number} i
+ * @param {number} h
+ * @param {number} l
+ * @returns {[ number, number ]}
+ */
 export function setup_hl(i, h, l) {
   if (i >= -1022) {
     return [1048576 | 1048575 & h, l];
@@ -125,6 +272,11 @@ export function setup_hl(i, h, l) {
     }
   }
 }
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
 export function IEEE_fmod(x, y) {
   if (y === 0 || (isNaN(y) || !isFinite(x))) {
     return NaN;
@@ -222,6 +374,11 @@ export function IEEE_fmod(x, y) {
     }
   }
 }
+/**
+ * @param {number} dividend
+ * @param {number} divisor
+ * @returns {number}
+ */
 export function IEEE_remainder(dividend, divisor) {
   if (divisor === 0) {
     return NaN;
@@ -287,6 +444,11 @@ export function IEEE_remainder(dividend, divisor) {
     }
   }
 }
+/**
+ * Throws for nil.
+ * @param {number} a
+ * @returns {number}
+ */
 export function ceil(a) {
   if (!(a == null)) {
     return Math.ceil(a);
@@ -294,6 +456,11 @@ export function ceil(a) {
     throw new Error("Unexpected Null passed to ceil");
   }
 }
+/**
+ * Throws for nil.
+ * @param {number} a
+ * @returns {number}
+ */
 export function floor(a) {
   if (!(a == null)) {
     return Math.floor(a);
@@ -301,6 +468,11 @@ export function floor(a) {
     throw new Error("Unexpected Null passed to floor");
   }
 }
+/**
+ * @param {number} magnitude
+ * @param {number} sign
+ * @returns {number}
+ */
 export function copy_sign(magnitude, sign) {
   var a = new ArrayBuffer(16);
   var d = new Float64Array(a);
@@ -313,18 +485,37 @@ export function copy_sign(magnitude, sign) {
   b[sbyte] = sign_sbyte | mag_sbyte;
   return d[0];
 }
+/**
+ * @param {number} a
+ * @returns {number}
+ */
 export function rint(a) {
   var sign = copy_sign(1, a);
   var a__$1 = Math.abs(a);
   var a__$2 = a__$1 < 4503599627370496 ? 4503599627370496 + a__$1 - 4503599627370496 : a__$1;
   return sign * a__$2;
 }
+/**
+ * @param {number} y
+ * @param {number} x
+ * @returns {number}
+ */
 export function atan2(y, x) {
   return Math.atan2(y, x);
 }
+/**
+ * @param {number} a
+ * @param {number} b
+ * @returns {number}
+ */
 export function pow(a, b) {
   return Math.pow(a, b);
 }
+/**
+ * NaN rounds to 0 and an infinity to the largest safe integer of its sign.
+ * @param {number} a
+ * @returns {number}
+ */
 export function round(a) {
   if (isNaN(a)) {
     return 0;
@@ -340,9 +531,18 @@ export function round(a) {
     }
   }
 }
+/**
+ * @returns {number}
+ */
 export function random() {
   return Math.random();
 }
+/**
+ * Throws when the result is not a safe integer.
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
 export function add_exact(x, y) {
   var r = x + y;
   if (r > Number.MAX_SAFE_INTEGER || r < Number.MIN_SAFE_INTEGER) {
@@ -351,6 +551,12 @@ export function add_exact(x, y) {
     return r;
   }
 }
+/**
+ * Throws when the result is not a safe integer.
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
 export function subtract_exact(x, y) {
   var r = x - y;
   if (r > Number.MAX_SAFE_INTEGER || r < Number.MIN_SAFE_INTEGER) {
@@ -359,6 +565,12 @@ export function subtract_exact(x, y) {
     return r;
   }
 }
+/**
+ * Throws when the result is not a safe integer.
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
 export function multiply_exact(x, y) {
   var r = x * y;
   if (r > Number.MAX_SAFE_INTEGER || r < Number.MIN_SAFE_INTEGER) {
@@ -367,6 +579,11 @@ export function multiply_exact(x, y) {
     return r;
   }
 }
+/**
+ * Throws when the result is not a safe integer.
+ * @param {number} a
+ * @returns {number}
+ */
 export function increment_exact(a) {
   if (a >= Number.MAX_SAFE_INTEGER || a < Number.MIN_SAFE_INTEGER) {
     throw new Error("Integer overflow");
@@ -374,6 +591,11 @@ export function increment_exact(a) {
     return a + 1;
   }
 }
+/**
+ * Throws when the result is not a safe integer.
+ * @param {number} a
+ * @returns {number}
+ */
 export function decrement_exact(a) {
   if (a <= Number.MIN_SAFE_INTEGER || a > Number.MAX_SAFE_INTEGER) {
     throw new Error("Integer overflow");
@@ -381,6 +603,11 @@ export function decrement_exact(a) {
     return a - 1;
   }
 }
+/**
+ * Throws when the result is not a safe integer.
+ * @param {number} a
+ * @returns {number}
+ */
 export function negate_exact(a) {
   if (a > Number.MAX_SAFE_INTEGER || a < Number.MIN_SAFE_INTEGER) {
     throw new Error("Integer overflow");
@@ -388,9 +615,20 @@ export function negate_exact(a) {
     return -a;
   }
 }
+/**
+ * @param {boolean} a
+ * @param {boolean} b
+ * @returns {boolean}
+ */
 export function xor(a, b) {
   return a && !b || !a && b;
 }
+/**
+ * Throws unless both arguments are safe integers.
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
 export function floor_div(x, y) {
   if (!(Number.isSafeInteger(x) && Number.isSafeInteger(y))) {
     throw new Error("floor-div called with non-safe-integer arguments");
@@ -403,6 +641,12 @@ export function floor_div(x, y) {
     }
   }
 }
+/**
+ * Throws unless both arguments are safe integers.
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
 export function floor_mod(x, y) {
   if (!(Number.isSafeInteger(x) && Number.isSafeInteger(y))) {
     throw new Error("floor-mod called with non-safe-integer arguments");
@@ -415,6 +659,10 @@ export function floor_mod(x, y) {
     }
   }
 }
+/**
+ * @param {number} d
+ * @returns {number}
+ */
 export function get_exponent(d) {
   if (isNaN(d) || !isFinite(d)) {
     return EXP_MAX + 1;
@@ -431,6 +679,11 @@ export function get_exponent(d) {
     }
   }
 }
+/**
+ * @param {number} h
+ * @param {number} l
+ * @returns {number}
+ */
 export function hi_lo__GT_double(h, l) {
   var a = new ArrayBuffer(8);
   var f = new Float64Array(a);
@@ -439,6 +692,10 @@ export function hi_lo__GT_double(h, l) {
   i[HI] = h;
   return f[0];
 }
+/**
+ * @param {number} n
+ * @returns {number}
+ */
 export function power_of_two(n) {
   if (n >= -1022 && n <= EXP_MAX) {
   } else {
@@ -446,6 +703,10 @@ export function power_of_two(n) {
   }
   return hi_lo__GT_double(n + 1023 << 21 - 1 & 2146435072, 0);
 }
+/**
+ * @param {number} d
+ * @returns {number}
+ */
 export function ulp(d) {
   if (isNaN(d)) {
     return d;
@@ -478,6 +739,10 @@ export function ulp(d) {
     }
   }
 }
+/**
+ * @param {number} d
+ * @returns {number}
+ */
 export function signum(d) {
   if (d === 0 || isNaN(d)) {
     return d;
@@ -485,24 +750,56 @@ export function signum(d) {
     return copy_sign(1, d);
   }
 }
+/**
+ * @param {number} x
+ * @returns {number}
+ */
 export function sinh(x) {
   return Math.sinh(x);
 }
+/**
+ * @param {number} x
+ * @returns {number}
+ */
 export function cosh(x) {
   return Math.cosh(x);
 }
+/**
+ * @param {number} x
+ * @returns {number}
+ */
 export function tanh(x) {
   return Math.tanh(x);
 }
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
 export function hypot(x, y) {
   return Math.hypot(x, y);
 }
+/**
+ * @param {number} x
+ * @returns {number}
+ */
 export function expm1(x) {
   return Math.expm1(x);
 }
+/**
+ * @param {number} x
+ * @returns {number}
+ */
 export function log1p(x) {
   return Math.log1p(x);
 }
+/**
+ * @param {number} hx
+ * @param {number} lx
+ * @param {number} hy
+ * @param {number} ly
+ * @returns {[ number, number ]}
+ */
 export function add64(hx, lx, hy, ly) {
   var sx = (lx & 2147483648) >>> 31;
   var sy = (ly & 2147483648) >>> 31;
@@ -514,6 +811,11 @@ export function add64(hx, lx, hy, ly) {
   var hr = 4294967295 & hx + hy + c32;
   return [hr, lr__$1];
 }
+/**
+ * @param {number} start
+ * @param {number} direction
+ * @returns {number}
+ */
 export function next_after(start, direction) {
   var a = new ArrayBuffer(8);
   var f = new Float64Array(a);
@@ -548,6 +850,10 @@ export function next_after(start, direction) {
     }
   }
 }
+/**
+ * @param {number} d
+ * @returns {number}
+ */
 export function next_up(d) {
   if (d < Number.POSITIVE_INFINITY) {
     var a = new ArrayBuffer(8);
@@ -564,6 +870,10 @@ export function next_up(d) {
     return d;
   }
 }
+/**
+ * @param {number} d
+ * @returns {number}
+ */
 export function next_down(d) {
   if (isNaN(d) || -Infinity === d) {
     return d;
@@ -584,9 +894,23 @@ export function next_down(d) {
     }
   }
 }
+/**
+ * @type {number}
+ */
 export const MAX_SCALE = EXP_MAX + 1022 + 21 + 32 + 1;
+/**
+ * @type {number}
+ */
 export const two_to_the_double_scale_up = power_of_two(512);
+/**
+ * @type {number}
+ */
 export const two_to_the_double_scale_down = power_of_two(-512);
+/**
+ * @param {number} d
+ * @param {number} scaleFactor
+ * @returns {number}
+ */
 export function scalb(d, scaleFactor) {
   const [scale_factor, scale_increment, exp_delta] = scaleFactor < 0 ? [Math.max(scaleFactor, -MAX_SCALE), -512, two_to_the_double_scale_down] : [Math.min(scaleFactor, MAX_SCALE), 512, two_to_the_double_scale_up];
   var t = scale_factor >> 8 >>> 23;

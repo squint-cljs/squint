@@ -1,7 +1,8 @@
 (ns maps
   "Map functions on typed maps."
   (:require ["./expect.js" :as e])
-  (:require-types ["./types.js" :as t]))
+  (:require-types ["squint-cljs/core.js" :as core]
+                  ["./types.js" :as t]))
 
 (defn lookups [^t/Profile m ^string k]
   (e/same ^string (e/type) (get m :name))
@@ -45,5 +46,7 @@
   (e/same ^"number | undefined" (e/type) (get scores :alice))
   ;; update-keys of a vector gives a js/Map
   (e/same ^"Map<string, number>" (e/type) (update-keys [1 2] str))
+  ;; vals passed to map keeps its types
+  (e/same ^"core.LazySeq<number[] | null>" (e/type) (map vals [{:a 1} {:a 2}]))
   (js* "// @ts-expect-error: a vector is not a map")
   (keys [1 2]))

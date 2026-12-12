@@ -528,7 +528,7 @@ return (1 + x);
 };
 ```
 
-Squint's core, string, set, walk and math libraries ship TypeScript declarations, so `tsc` also checks calls into them and types the locals that map destructuring binds.
+Every module of squint's runtime ships TypeScript declarations, generated from JSDoc in its source, so `tsc` also checks calls into squint's libraries and types the locals that map destructuring binds.
 
 Squint also annotates the code it generates around functions, `assoc`, `assoc!` and `get`, so `tsc --strict` accepts that code.
 
