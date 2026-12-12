@@ -4398,7 +4398,13 @@ new Foo();")
     (is (true? (jsv! '(map? (update-keys [1 2] inc)))))
     (is (= 2 (jsv! '(do (defrecord R [x]) (:x (update-vals (->R 1) inc)))))))
   (testing "update-keys and update-vals throw for a sorted set"
-    (is (thrown? js/Error (jsv! '(update-vals (sorted-set 1 2) inc))))))
+    (is (thrown? js/Error (jsv! '(update-vals (sorted-set 1 2) inc)))))
+  (testing "update-keys and update-vals keep the meta of a sorted map, vector or record"
+    (is (= 1 (jsv! '(:m (meta (update-keys (with-meta (sorted-map :a 1) {:m 1}) name))))))
+    (is (= 1 (jsv! '(:m (meta (update-vals (with-meta (sorted-map :a 1) {:m 1}) inc))))))
+    (is (= 1 (jsv! '(:m (meta (update-keys (with-meta [1 2] {:m 1}) inc))))))
+    (is (= 1 (jsv! '(do (defrecord R [x]) (:m (meta (update-keys (with-meta (->R 1) {:m 1}) name)))))))
+    (is (= 1 (jsv! '(do (defrecord R [x]) (:m (meta (update-vals (with-meta (->R 1) {:m 1}) inc)))))))))
 
 (deftest subseq-test
   (is (eq [1] (jsv! '(subseq (sorted-set 1 2 3 4) < 2))))
