@@ -2,7 +2,7 @@
 
 [Squint](https://github.com/squint-cljs/squint): Light-weight ClojureScript dialect
 
-## Unreleased
+## 0.16.218
 
 - `(interleave)` with no colls returns an empty seq instead of one that never ends
 - `clojure.string/replace` with an invalid match throws a message with the match instead of the literal text `$match`
