@@ -19,6 +19,7 @@
                                           emit emit-args emit-infix emit-return escape-jsx
                                           expr-env infix-operator? prefix-unary? suffix-unary?]]
    [squint.compiler.js-ast :as ast]
+   [squint.compiler.jsdoc :as jsdoc]
    [squint.compiler.source-map :as sm]
    [squint.compiler.utils :refer [munge]]
    [squint.defclass :as defclass]
@@ -360,7 +361,7 @@
     (-> (cond
           (nil? form) (emit form env)
           (and (seq? form) (seq form))
-          (let [t (cc/cast-type form env)
+          (let [t (jsdoc/cast-type form env)
                 inner (cond->> casts t (cons t))]
             (if (castable? form env)
               (cc/cast-value inner (emit-list* (cond-> form t (vary-meta dissoc :line)) env) env)
@@ -379,7 +380,7 @@
   (emit-cast-results casts form env))
 
 (defn emit-list [expr env]
-  (if (cc/cast-type expr env)
+  (if (jsdoc/cast-type expr env)
     (emit-cast-results [] expr env)
     (emit-list* expr env)))
 

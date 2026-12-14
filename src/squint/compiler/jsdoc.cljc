@@ -5,7 +5,7 @@
   (:require [clojure.string :as str]
             [squint.compiler.utils :refer [munge]]))
 
-(defn aliases
+(defn- aliases
   "Returns the type aliases of the current namespace, or nil if it has none.
   Each maps the alias of a JavaScript module, given with :as in :require or
   :require-types, to the identifier its types are in scope as."
@@ -13,10 +13,16 @@
   (let [st (some-> (:ns-state env) deref)]
     (get-in st [(:current st) :jsdoc-aliases])))
 
+(defn add-alias
+  "Returns ns-state with alias, the alias of a JavaScript module, naming the
+  module's types in the current namespace as the identifier type-ns."
+  [ns-state alias type-ns]
+  (update-in ns-state [(:current ns-state) :jsdoc-aliases] (fnil assoc {}) alias type-ns))
+
 (defn add-type-params
   "Returns env with the type parameter names template, which a fn declares
-  with :template, added to the set under :type-params that callers pass to
-  tag->type."
+  with :template, added to the set under :type-params that resolve-tag passes
+  to tag->type."
   [env template]
   (cond-> env
     (seq template) (update :type-params (fnil into #{}) template)))
@@ -49,6 +55,31 @@
   else its :tag."
   [m]
   (or (:squint.compiler/jsdoc-tag m) (:tag m)))
+
+(defn resolve-tag
+  "Returns the TypeScript type that tag names in env, with the type aliases of
+  the current namespace and the type parameters in scope, or nil."
+  [env tag]
+  (tag->type (aliases env) (:type-params env) tag))
+
+(defn binding-type
+  "Returns the type that the tag on the binding form of a parameter or local
+  declares under :jsdoc, or nil."
+  [env form]
+  (when (:jsdoc env)
+    (resolve-tag env (binding-tag (meta form)))))
+
+(defn cast-type
+  "Returns the type that a tag the user wrote on form, a symbol or a list,
+  casts its value to under :jsdoc, or nil. The reader puts a :line only on
+  lists, so a tagged list with a position was tagged in the source, unlike the
+  lists macros tag for inference. Macros untag the binding symbols they reuse
+  as references."
+  [form env]
+  (let [m (meta form)]
+    (when (and (:tag m) (or (symbol? form) (:line m)) (:jsdoc env)
+               (not= :statement (:context env)) (not (:quote env)))
+      (resolve-tag env (:tag m)))))
 
 (defn untag
   "Returns the binding symbol sym without its tag, for code that uses the
@@ -85,11 +116,18 @@
     form))
 
 (defn fn-comment
-  "Returns the comment that goes before a function expression, or nil if it
-  would be empty. this is the type of this, template is a sequence of type
-  parameter names, and returns is the return type."
-  [{:keys [this template returns]}]
-  (let [tags (cond-> []
+  "Returns the comment before a fn with name, signature, type parameters
+  template and fn* metadata opts, or nil if it would be empty. A tag on the
+  name declares the return type, and a tag on the signature overrides it for
+  that arity. A defn passes the tag of its name in opts, and
+  :squint.compiler/jsdoc-this in opts is the type of this."
+  [env name signature template opts]
+  (let [this (:squint.compiler/jsdoc-this opts)
+        returns (resolve-tag env (return-tag signature
+                                             (or (:tag (meta name))
+                                                 (when (:squint.internal.fn/def opts)
+                                                   (:tag opts)))))
+        tags (cond-> []
                this (conj (str "@this {" this "}"))
                (seq template) (conj (str "@template " (str/join ", " template)))
                returns (conj (str "@returns {" returns "}")))]

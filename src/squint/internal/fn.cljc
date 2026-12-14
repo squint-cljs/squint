@@ -57,7 +57,7 @@
   :jsdoc: the impl receives nil instead of an empty rest."
   [env rest-target]
   (if-let [t (when (:jsdoc env)
-               (jsdoc/tag->type (jsdoc/aliases env) (:type-params env) (:tag (meta rest-target))))]
+               (jsdoc/resolve-tag env (:tag (meta rest-target))))]
     (vary-meta rest-target assoc :squint.compiler/jsdoc-tag (str t " | null"))
     rest-target))
 
@@ -68,7 +68,7 @@
   [env template sigs]
   (if (:jsdoc env)
     (str (jsdoc/type-comment
-          (jsdoc/signature-type (partial jsdoc/tag->type (jsdoc/aliases env) (:type-params env)) template sigs))
+          (jsdoc/signature-type (partial jsdoc/resolve-tag env) template sigs))
          "(/* @__PURE__ */ ~{})")
     "/* @__PURE__ */ ~{}"))
 

@@ -102,13 +102,6 @@
       (if super? (cons `(super*) form)
           form))))
 
-(defn- type-comment
-  "Returns the JSDoc comment with the type of the tagged binding sym under
-  :jsdoc, or nil."
-  [env sym]
-  (when (:jsdoc env)
-    (some-> (jsdoc/tag->type (jsdoc/aliases env) (:type-params env) (jsdoc/binding-tag (meta sym))) jsdoc/type-comment)))
-
 (defn- emit-fields [env emit-fn fields]
   (when (seq fields)
     (ast/raw
@@ -117,7 +110,7 @@
                         (let [env (assoc env :context :expr)
                               default? (contains? field :field-default)
                               static (-> field :field-form first meta :static)
-                              c (type-comment env (:field-name field))]
+                              c (some-> (jsdoc/binding-type env (:field-name field)) jsdoc/type-comment)]
                           (ast/raw c (when static "static ") (munge (:field-name field))
                                    (cond
                                      default? (ast/raw " = " (emit-fn (:field-default field) env) ";")
@@ -166,7 +159,7 @@
               (fn []
                 (ast/raw
                  (when (and (:jsdoc env) (not set?))
-                   (jsdoc/fn-comment {:returns (jsdoc/tag->type (jsdoc/aliases env) (:type-params env) (jsdoc/return-tag sig (:tag mf)))}))
+                   (jsdoc/fn-comment env fn-name sig nil nil))
                  (when static?
                    "static ")
                  (when async?
@@ -234,7 +227,7 @@
      (emit-fields env emit-fn fields)
      (when constructor
        (ast/raw
-        "  constructor(" (str/join ", " (map #(str (type-comment env %) (emit-fn % ctor-args-env)) ctor-args)) ") {\n"
+        "  constructor(" (str/join ", " (map #(str (some-> (jsdoc/binding-type env %) jsdoc/type-comment) (emit-fn % ctor-args-env)) ctor-args)) ") {\n"
         (when-not super?
           (str "const self__ = this;\n"
                (when this-sym

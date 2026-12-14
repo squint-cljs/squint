@@ -84,18 +84,6 @@
                :tag tag
                :transient transient})))
 
-(defn cast-type
-  "Returns the type that a tag the user wrote on form, a symbol or a list,
-  casts its value to under :jsdoc, or nil. The reader puts a :line only on
-  lists, so a tagged list with a position was tagged in the source, unlike the
-  lists macros tag for inference. Macros untag the binding symbols they reuse
-  as references (jsdoc/untag)."
-  [form env]
-  (let [m (meta form)]
-    (when (and (:tag m) (or (symbol? form) (:line m)) (:jsdoc env)
-               (not= :statement (:context env)) (not (:quote env)))
-      (jsdoc/tag->type (jsdoc/aliases env) (:type-params env) (:tag m)))))
-
 (defn cast-expr
   "Returns the emitted expression js cast to type t, with the Code tag of js."
   [t js]
@@ -812,7 +800,7 @@
                    env)
       (emit-return (escape-jsx (emit (str expr) (dissoc env :quote)) env)
                    env))
-    (let [t (cast-type expr env)]
+    (let [t (jsdoc/cast-type expr env)]
       (emit-return (escape-jsx (cond->> (emit-reference expr env) t (cast-expr t)) env) env))))
 
 (defn save-pragma [env next-t]
@@ -877,8 +865,7 @@
                           lhs (str renamed)
                           rhs (emit rhs (assoc env :var->ident var->ident))
                           tag (:tag rhs)
-                          t (when (:jsdoc env)
-                              (jsdoc/tag->type (jsdoc/aliases env) (:type-params env) (jsdoc/binding-tag vm)))
+                          t (jsdoc/binding-type env var-name)
                           expr (ast/node (cond-> {:type :variable-declaration
                                                   :kind (if (or loop? top-level?
                                                                (:mutable vm))
@@ -1001,8 +988,8 @@
                (ast/raw "({val: " init "})")
                init)
         ;; a defn's tag is the return type of its fn, not the var's type
-        t (when (and (:jsdoc env) (not (:squint.internal.fn/def (meta expr))))
-            (cond->> (jsdoc/tag->type (jsdoc/aliases env) (:type-params env) (jsdoc/binding-tag (meta name)))
+        t (when-not (:squint.internal.fn/def (meta expr))
+            (cond->> (jsdoc/binding-type env name)
               (dynamic-name? name) (jsdoc/box-type)))]
     (ast/raw
      (ast/node (cond-> {:type :variable-declaration
@@ -1320,8 +1307,7 @@
                                                         (fnil conj #{}))
                                 the-alias)
                      type-alias
-                     (update-in [current :jsdoc-aliases] (fnil assoc {})
-                                type-alias (alias-munge (munge type-alias)))
+                     (jsdoc/add-alias type-alias (alias-munge (munge type-alias)))
                      (symbol? original-libname)
                      (update-in [current :aliases] (fn [aliases]
                                                      ((fnil assoc {}) aliases
@@ -1361,10 +1347,7 @@
         (some-> (:imports env)
                 (swap! str (format "/** @import * as %s from '%s' */\n"
                                    type-ns (resolve-ns env libname)))))
-      (swap! (:ns-state env)
-             (fn [ns-state]
-               (update-in ns-state [(:current ns-state) :jsdoc-aliases] (fnil assoc {})
-                          as type-ns))))))
+      (swap! (:ns-state env) jsdoc/add-alias as type-ns))))
 
 (defn process-require-global-clause [env libspec]
   ;; :require-global [maplibregl.Map :as Map] binds a global (loaded via a script
@@ -1642,8 +1625,7 @@
   "Emits the fn param x, a symbol or a destructuring map, with its JSDoc type
   under :jsdoc."
   [env x]
-  (let [t (when (:jsdoc env)
-            (jsdoc/tag->type (jsdoc/aliases env) (:type-params env) (jsdoc/binding-tag (meta x))))
+  (let [t (jsdoc/binding-type env x)
         x (if (map? x)
             (destructured-map env x)
             x)]
@@ -1683,21 +1665,6 @@
                           body
                           (ast/node {:type :block-statement :body body}))})))
 
-(defn fn-jsdoc
-  "Returns the comment before a fn with name, signature, type parameters
-  template and fn* metadata opts. A tag on the name declares the return type,
-  and a tag on the signature overrides it for that arity. A defn passes the
-  tag of its name in opts."
-  [env name signature template opts]
-  (jsdoc/fn-comment
-   {:this (:squint.compiler/jsdoc-this opts)
-    :template template
-    :returns (jsdoc/tag->type (jsdoc/aliases env) (:type-params env)
-                              (jsdoc/return-tag signature
-                                                (or (:tag (meta name))
-                                                    (when (:squint.internal.fn/def opts)
-                                                      (:tag opts)))))}))
-
 (defn emit-function* [env expr opts]
   (let [name (when (symbol? (first expr)) (first expr))
         expr (if name (rest expr) expr)
@@ -1734,8 +1701,8 @@
               (let [body (rest expr)]
                 (emit-function env nil signature body)))
             (cond-> (:jsdoc env)
-              (assoc ::ast/leading-comment (fn-jsdoc env name signature template
-                                                    (cond-> opts @this-as? (assoc :squint.compiler/jsdoc-this "any")))))
+              (assoc ::ast/leading-comment (jsdoc/fn-comment env name signature template
+                                                             (cond-> opts @this-as? (assoc :squint.compiler/jsdoc-this "any")))))
             (cond-> (and
                      (not (:squint.internal.fn/def opts))
                      (= :expr (:context env))) (wrap-parens))
