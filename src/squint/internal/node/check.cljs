@@ -8,7 +8,8 @@
    ["path" :as path]
    ["readline" :as readline]
    [squint.compiler.source-map :as sm]
-   [squint.internal.cli-common :as cli-common]))
+   [squint.internal.cli-common :as cli-common]
+   [squint.internal.node.utils :as utils]))
 
 (defn- resolve-tsc
   "Returns the path of the tsc script that dir resolves `typescript` to, or nil."
@@ -52,7 +53,7 @@
         (let [{:keys [sources segments]} (source-map (path/resolve cwd file))]
           (when-let [[_ _ sl sc si] (sm/segment-at segments (dec (js/parseInt l 10)) (dec (js/parseInt c 10)))]
             (when-let [source (get sources si)]
-              (str (path/relative cwd source) ":" (inc sl) ":" (inc sc) " - " message)))))
+              (str (utils/url-path cwd source) ":" (inc sl) ":" (inc sc) " - " message)))))
       line))
 
 (defn- run-tsc
