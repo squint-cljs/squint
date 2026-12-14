@@ -45,6 +45,9 @@ export { G__b as b, G__c as c }
 never all digits. Distinct vars get distinct names. A redefinition of the same
 var gets the same name.
 
+The `G__` prefix is reserved by convention only. A user var named `G__b` in
+the same ns collides with the rename of `b`. This risk is accepted.
+
 ## Rejected
 
 One counter for the whole compile. It fixes the collision, but adding a form

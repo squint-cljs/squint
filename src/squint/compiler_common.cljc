@@ -1011,10 +1011,10 @@
     ;; import binding in JS (`import * as foo` / `import { foo }` + `var foo`).
     ;; Rename the var to G__<name> (a bare reference resolves to the var;
     ;; `<alias>/x` keeps using the alias) and record real->renamed so references
-    ;; and the export follow. The G__ prefix is reserved. The name depends only
-    ;; on the var, so a form compiles the same in any file. A macro emits no JS
-    ;; binding, so it never collides: renaming it would poison bare references
-    ;; to a self-refer'd macro name.
+    ;; and the export follow. The G__ prefix is reserved by convention. The
+    ;; name depends only on the var, so a form compiles the same in any file.
+    ;; A macro emits no JS binding, so it never collides: renaming it would
+    ;; poison bare references to a self-refer'd macro name.
     (when (and (not (:repl env))
                (not (:macro (meta name)))
                (or (contains? (get-in st [current :aliases]) (symbol munged))
