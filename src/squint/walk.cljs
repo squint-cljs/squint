@@ -9,7 +9,7 @@
   `stringify-keys` both normalize map keys to strings via `name`; they are
   provided for API compatibility with clojure.walk.")
 
-(defn walk
+(defn ^{:template [R]} ^R walk
   "Traverses form, an arbitrary data structure. inner and outer are functions.
   Applies inner to each element of form, building up a data structure of the
   same type, then applies outer to the result. Recognizes maps, vectors, sets,
@@ -18,7 +18,7 @@
   Metadata is preserved: the map/vector/set branches rely on squint's `empty`
   and `into` carrying metadata (like Clojure), while the list and seq branches
   reattach it explicitly via `with-meta`."
-  [inner outer form]
+  [^"(x: any) => unknown" inner ^"(x: any) => R" outer ^unknown form]
   (cond
     (list? form) (outer (with-meta (apply list (map inner form)) (meta form)))
     (map? form) (outer (into (empty form) (map inner form)))
@@ -29,44 +29,44 @@
     (and (seq? form) (not (string? form))) (outer (with-meta (vec (map inner form)) (meta form)))
     :else (outer form)))
 
-(defn postwalk
+(defn ^{:template [R]} ^R postwalk
   "Performs a depth-first, post-order traversal of form. Calls f on each
   sub-form, uses f's return value in place of the original."
-  [f form]
+  [^"(x: any) => R" f ^unknown form]
   (walk (fn [x] (postwalk f x)) f form))
 
-(defn prewalk
+(defn ^any prewalk
   "Like postwalk, but does pre-order traversal."
-  [f form]
+  [^"(x: any) => unknown" f ^unknown form]
   (walk (fn [x] (prewalk f x)) identity (f form)))
 
-(defn postwalk-replace
+(defn ^any postwalk-replace
   "Recursively transforms form by replacing keys in smap with their values.
   Does replacement at the leaves of the tree first."
-  [smap form]
+  [^"object" smap ^unknown form]
   (postwalk (fn [x] (if (contains? smap x) (get smap x) x)) form))
 
-(defn prewalk-replace
+(defn ^any prewalk-replace
   "Recursively transforms form by replacing keys in smap with their values.
   Does replacement at the root of the tree first."
-  [smap form]
+  [^"object" smap ^unknown form]
   (prewalk (fn [x] (if (contains? smap x) (get smap x) x)) form))
 
-(defn postwalk-demo
+(defn ^any postwalk-demo
   "Demonstrates the behavior of postwalk by printing each form as it is walked."
-  [form]
+  [^unknown form]
   (postwalk (fn [x] (println "Walked:" (pr-str x)) x) form))
 
-(defn prewalk-demo
+(defn ^any prewalk-demo
   "Demonstrates the behavior of prewalk by printing each form as it is walked."
-  [form]
+  [^unknown form]
   (prewalk (fn [x] (println "Walked:" (pr-str x)) x) form))
 
-(defn keywordize-keys
+(defn ^any keywordize-keys
   "Recursively normalizes all map keys to strings via `name`. In Clojure this
   turns string keys into keywords, but in squint keywords are strings, so keys
   are simply normalized to strings."
-  [m]
+  [^unknown m]
   (postwalk
    (fn [x]
      (if (map? x)
@@ -74,9 +74,9 @@
        x))
    m))
 
-(defn stringify-keys
+(defn ^any stringify-keys
   "Recursively transforms all map keys to strings via `name`."
-  [m]
+  [^unknown m]
   (postwalk
    (fn [x]
      (if (map? x)

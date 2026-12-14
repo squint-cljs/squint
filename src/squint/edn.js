@@ -323,6 +323,19 @@ function parseNext(rdr, opts) {
   }
 }
 
+/**
+ * The first value in s, or nil when s is empty.
+ * @overload
+ * @param {string} s
+ * @returns {any}
+ */
+/**
+ * opts holds :readers, :default and :eof.
+ * @overload
+ * @param {object} opts
+ * @param {string} s
+ * @returns {any}
+ */
 export function read_string(a, b) {
   let opts, s;
   if (b === undefined) {

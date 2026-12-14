@@ -11,6 +11,10 @@ class Html {
   }
 }
 
+/**
+ * The tag of an #html form without dynamic parts: its one string, as HTML.
+ * @param {TemplateStringsArray} strs
+ */
 export function html([s]) {
   return new Html(s);
 }

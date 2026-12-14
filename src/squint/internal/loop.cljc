@@ -10,7 +10,8 @@
 
 (ns squint.internal.loop
   (:refer-clojure :exclude [destructure])
-  (:require [squint.internal.destructure :refer [destructure]]))
+  (:require [squint.compiler.jsdoc :as jsdoc]
+            [squint.internal.destructure :refer [destructure]]))
 
 (defn core-loop
   "Evaluates the exprs in a lexical context in which the symbols in
@@ -33,6 +34,6 @@
                                  (conj ret g v b g)))
                        [] (map vector bs vs gs))]
         `(let ~bfs
-           (loop* ~(vec (interleave gs gs))
-             (let ~(vec (interleave bs gs))
+           (loop* ~(vec (interleave gs (map jsdoc/untag gs)))
+             (let ~(vec (interleave bs (map jsdoc/untag gs)))
                ~@body)))))))

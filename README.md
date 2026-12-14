@@ -460,6 +460,7 @@ In `squint.edn` you can describe the following options:
   which defaults to the project root directory.
 - `:source-map`: write a `.map` file next to each compiled file. Defaults to
   `true` for `squint watch` and `false` for `squint compile`.
+- `:jsdoc`: emit JSDoc types from type tags, see [Type checking](#type-checking).
 - `:deps`: a map of dependencies from the Clojure ecosystem, in the same format
   as `deps.edn`. Only `:git/url` (with `:git/sha`) and `:local/root` libraries
   are supported, no jars yet. Their source directories are resolved via the
@@ -512,6 +513,85 @@ See [examples/source-maps](examples/source-maps) for an example.
 
 To build a source map for JavaScript compiled in memory, see
 [doc/source-maps.md](doc/source-maps.md).
+
+## Type checking
+
+With `--jsdoc` (`:jsdoc true` in `squint.edn`, or the `:jsdoc` option of `compile-string`), squint emits JSDoc comments from type tags, which `tsc --allowJs --checkJs` checks:
+
+```clojure
+(defn ^number inc2 [^number x] (+ 1 x))
+```
+
+```js
+var inc2 = /** @returns {number} */ function (/** @type {number} */ x) {
+return (1 + x);
+};
+```
+
+Every module of squint's runtime ships TypeScript declarations, generated from JSDoc in its source, so `tsc` also checks calls into squint's libraries and types the locals that map destructuring binds.
+
+Squint also annotates the code it generates around functions, `assoc`, `assoc!`, `get` and `this-as`, and for protocols, `extend-type`, `extend-protocol`, `deftype`, `defrecord` and `reify`, so `tsc --strict` accepts that code, except a `this-as` that squint wraps in a nested `function*` inside a generator function.
+
+`squint check` runs the project's `tsc` over the compiled JavaScript, and uses the source maps to report each diagnostic at its `.cljs` location. The project's `tsconfig.json` sets `allowJs` and `checkJs` and includes the compiled files:
+
+```bash
+npx squint compile --source-map
+npx squint check
+```
+
+```
+src/app.cljs:5:1 - error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
+```
+
+A string tag is a type as written, such as `^"Array<number>"` or `^"Counter"`. A symbol tag is a type only if it is a TypeScript basic type (`^number`, `^string`, `^boolean`, `^any`, `^unknown`, `^bigint`, `^symbol`, `^null`, `^undefined`, `^void` or `^never`), squint's own `^array`, `^set` or `^object`, which become `any[]`, `Set<any>` and `Record<string, any>`, a global type such as `^js/HTMLElement`, a type of a JavaScript module such as `^t/User` (see `:require-types` below), or a type parameter that a function declares with `:template` (see below), in the function's parameters, return tags and body, nested functions included. Any other symbol tag, such as a JVM hint like `^long` in a `.cljc` file or a ClojureScript tag like `^not-native`, emits no type. An untagged form gets no type.
+
+A tag on a function's name declares its return type. A tag on an argument vector declares the return type of that arity in particular. An async function returns a promise and a generator function a generator, so their tags are types such as `^"Promise<number>"` and `^"Generator<number>"`. `:template` on the name declares type parameters:
+
+```clojure
+(defn ^{:template [T]} ^T ident [^T x] x)
+```
+
+A multi-arity or variadic function has a call signature for each arity, so `tsc` checks the number and the types of the arguments of each call. The tag on a rest parameter is the type of the array. The rest parameter is `nil` in the body when there are no rest arguments:
+
+```clojure
+(defn ^number sum [^number x & ^"number[]" xs]
+  (if (nil? xs) x (apply + x xs)))
+```
+
+A tag on a `let` or `loop` binding, or on a key of a destructured map, declares the type of the local:
+
+```clojure
+(let [^number n (get m :n)
+      {:keys [^string name]} m]
+  (str name n))
+```
+
+A tag on a `def` declares the type of the var. A dynamic var holds its value in a box, so `(def ^number *depth* 0)` has the type `{val: number}`.
+
+In a `defclass`, a tag on a field, on a constructor or method parameter, or on a method name or argument vector declares its type. A tagged field without a default value starts as `undefined` cast to `any`:
+
+```clojure
+(defclass Counter
+  (field ^string label)
+  (constructor [this ^string l] (set! label l))
+  Object
+  (^string describe [this] label))
+```
+
+In a `defprotocol`, and in a method of a `deftype`, `defrecord`, `reify`, `extend-type` or `extend-protocol`, a tag on a parameter declares its type, and a tag on the method's name or an argument vector declares its return type. In a `deftype` or `defrecord`, a tag on a field declares the type of the constructor's parameter.
+
+A tag on a symbol, a call, an interop form, an operator, an awaited value, a `fn` form or a `js*` form casts its value, like a type hint in Clojure: `^number (get m :a)` compiles to `/** @type {number} */ (squint_core.get(m, "a"))`, and `(.toFixed ^number x)` to `/** @type {number} */ (x).toFixed()`. A tag on a macro, or on `let`, `if`, `do`, `case`, `try` or another form that may compile to statements, casts each value the form results in except `nil`, where squint emits it, so the code around the casts doesn't change: `^number (if (pos? n) (recur (dec n)) n)` still compiles to an `if` with `continue`, and returns `/** @type {number} */ (n)`. `tsc` only checks that the two types overlap.
+
+`:require-types` in `ns` imports the types of a JavaScript module and nothing at runtime. It emits a JSDoc `@import`, which needs TypeScript 5.5 or later. A tag qualified with its alias names a type of the module, and so does a tag qualified with the alias of an `:as` require:
+
+```clojure
+(ns app
+  (:require-types ["./types.js" :as t]))
+
+(defn greet [^t/User user] (.-name user))
+```
+
+ClojureScript and shadow-cljs reject `:require-types` and clj-kondo warns about it, so in a `.cljc` file it goes in a reader conditional: `#?(:squint (:require-types ["./types.js" :as t]))`.
 
 ## Svelte
 

@@ -19,6 +19,7 @@
                                           emit emit-args emit-infix emit-return escape-jsx
                                           expr-env infix-operator? prefix-unary? suffix-unary?]]
    [squint.compiler.js-ast :as ast]
+   [squint.compiler.jsdoc :as jsdoc]
    [squint.compiler.source-map :as sm]
    [squint.compiler.utils :refer [munge]]
    [squint.defclass :as defclass]
@@ -54,6 +55,7 @@
                          'squint.impl/for-of 'squint.impl/for-await-of
                          'squint.impl/hoist*
                          'squint.impl/defonce
+                         'squint.impl/cast
                          ]))
 
 #_{:clj-kondo/ignore [:macro-as-value]}
@@ -148,11 +150,6 @@
 
 (def lib-vars (edn-resource "squint/lib_vars.edn"))
 
-(defn special-form? [expr]
-  (or
-   (contains? cc/special-forms expr)
-   (contains? special-forms expr)))
-
 (defn emit-prefix-unary [_type [operator arg]]
   (str operator (emit arg)))
 
@@ -227,7 +224,7 @@
              statement-separator)))
 
 (defmethod emit-special 'fn [_type env [_fn & sigs :as expr]]
-  (let [expanded (apply core-fn expr {} sigs)]
+  (let [expanded (apply core-fn expr env sigs)]
     (if (cc/user-meta expr)
       ;; preserve reader metadata (e.g. ^:foo (fn ...)) on the fn value
       (emit-return (cc/emit-with-meta (emit expanded (cc/expr-env env)) expr env) env)
@@ -245,7 +242,149 @@
       (symbol (name sym))
       sym)))
 
+(defn- resolve-head
+  "Returns head, the symbol at the start of a list form, without a namespace
+  that is a core namespace or an alias of one."
+  [head env]
+  (let [stripped (strip-core-symbol head)
+        head-ns (namespace head)
+        ns-state @(:ns-state env)
+        current-ns (get ns-state (:current ns-state))]
+    (if (and (= stripped head) head-ns
+             (contains? '#{clojure.core cljs.core squint.core cherry.core}
+                        (get-in current-ns [:ns-aliases (symbol head-ns)])))
+      (symbol (name head))
+      stripped)))
+
+(defn- find-macro
+  "Returns the macro that expands the list form expr in env, or nil. A local,
+  a var of the current namespace or :refer-clojure :exclude shadows a core
+  macro, and :squint.compiler/skip-macro on expr skips macros."
+  [expr env]
+  (let [head* (first expr)
+        head (resolve-head head* env)]
+    (when-not (or (:squint.compiler/skip-macro (meta expr))
+                  (cc/core-macro-shadowed? head* env)
+                  (contains? (:var->ident env) head*))
+      (or (built-in-macros head)
+          (cc/lookup-macro head env built-in-macro-nss)))))
+
+(defn special-form?
+  "True if the list form expr is a special form in env. A local, a var of the
+  current namespace or :refer-clojure :exclude shadows it."
+  [expr env]
+  (let [head* (first expr)
+        head (resolve-head head* env)]
+    (and (or (contains? cc/special-forms head)
+             (contains? special-forms head))
+         (not (cc/core-macro-shadowed? head* env))
+         (not (contains? (:var->ident env) head)))))
+
+(defn- castable?
+  "True if a tag on the list form expr casts its value as a whole: expr is a
+  call, an interop form, an operator, an awaited value, a fn or a js* form,
+  which emit as an expression in any context. A core function that squint
+  inlines as a macro or a special form, such as get or inc, counts as a call.
+  A tag on any other list form casts the values it results in, see
+  emit-cast-results."
+  [expr env]
+  (let [head* (first expr)]
+    (or (not (symbol? head*))
+        (let [head (resolve-head head* env)]
+          (or (contains? '#{. .. new aget js-await await js/await fn js*} head)
+              (contains? cc/common-macros head)
+              (cc/resolves-to-core? env head)
+              (not (or (find-macro expr env)
+                       (special-form? expr env))))))))
+
+(declare emit-list* expand-map)
+
+(defn- expand
+  "Returns the expansion of the list form expr by macro, the macro find-macro
+  returns for it in env. The macro gets expr with its head resolved."
+  [macro expr env]
+  (let [head* (first expr)
+        head (resolve-head head* env)
+        expr (if (not= head head*)
+               (with-meta (cons head (rest expr))
+                 (meta expr))
+               expr)
+        ;; fix for calling macro with more than 20 args
+        #?@(:cljs [macro (or (.-afn ^js macro) macro)])]
+    (apply macro expr (assoc env
+                             ;; Added for CLJS compat
+                             :ns {:name (cc/current-ns env)}
+                             :utils {:emit emit})
+           (rest expr))))
+
+(defn- cast-results
+  "Returns the special form expr with each form it may result in wrapped as
+  (squint.impl/cast casts form), or nil if expr is no if, do, let, let*,
+  loop*, letfn*, case* or try. A nil result stays nil. The returned form keeps
+  the metadata of expr."
+  [casts expr env]
+  (when (special-form? expr env)
+    (let [wrap (fn [form] (when (some? form) (list 'squint.impl/cast casts form)))
+          wrap-last (fn [forms] (concat (butlast forms) (when (seq forms) [(wrap (last forms))])))
+          clause? (fn [form] (and (seq? form) (contains? '#{catch finally} (first form))))
+          [head & args] expr]
+      (some-> (case (resolve-head head env)
+                if (let [[test & branches] args]
+                     (list* head test (map wrap branches)))
+                do (cons head (wrap-last args))
+                (let let* loop* letfn*) (let [[bindings & body] args]
+                                          (list* head bindings (wrap-last body)))
+                case* (let [[v tests thens default] args]
+                        (list head v tests (mapv wrap thens) (wrap default)))
+                try (cons head (concat (wrap-last (remove clause? args))
+                                       (map (fn [[clause-head ex binding & body :as clause]]
+                                              (if (= 'catch clause-head)
+                                                (list* clause-head ex binding (wrap-last body))
+                                                clause))
+                                            (filter clause? args))))
+                nil)
+              (with-meta (meta expr))))))
+
+(defn- emit-cast-results
+  "Emits form with each value it results in cast to the types casts, innermost
+  first, so that the code around the casts is the code form compiles to
+  without them. A tag the user wrote on form adds the innermost cast. A
+  castable form is cast as a whole. It keeps its tag, which emitters read for
+  inference, but not its position, so that the form a macro such as get
+  copies its metadata to is not cast again. A macro gets form without its tag,
+  and a special form casts the forms it results in, see cast-results. Any
+  other list form, such as fn*, quote, recur or throw, keeps its own tag
+  uncast. A map that squint expands casts the value its expansion returns."
+  [casts form env]
+  (let [env* env
+        env (dissoc env :jsx)]
+    (-> (cond
+          (nil? form) (emit form env)
+          (and (seq? form) (seq form))
+          (let [t (jsdoc/cast-type form env)
+                inner (cond->> casts t (cons t))]
+            (if (castable? form env)
+              (cc/cast-value inner (emit-list* (cond-> form t (vary-meta dissoc :line)) env) env)
+              (if-let [macro (find-macro form env)]
+                (emit-cast-results inner (expand macro (cond-> form t (vary-meta dissoc :tag)) env) env)
+                (if-let [rewritten (cast-results inner form env)]
+                  (emit-list* rewritten env)
+                  (cc/cast-value casts (emit-list* form env) env)))))
+          :else (if-let [expansion (and (map? form) (expand-map form env))]
+                  (cc/tagged-expr (emit-cast-results casts expansion env) 'object true)
+                  (cc/cast-value casts (emit form env) env)))
+        (escape-jsx env*)
+        (ast/with-loc form))))
+
+(defmethod emit-special 'squint.impl/cast [_ env [_ casts form]]
+  (emit-cast-results casts form env))
+
 (defn emit-list [expr env]
+  (if (jsdoc/cast-type expr env)
+    (emit-cast-results [] expr env)
+    (emit-list* expr env)))
+
+(defn emit-list* [expr env]
   (let [env* env
         mexpr (meta expr)
         env (assoc env :jsx (::jsx mexpr))]
@@ -260,39 +399,16 @@
                      (str/join ", " (emit-args env expr))))
          (cond (symbol? fexpr)
                (let [head* fexpr
-                     ns-state @(:ns-state env)
-                     current (:current ns-state)
-                     current-ns (get ns-state current)
-                     excluded? (cc/core-macro-shadowed? head* env)
-                     head (let [s (strip-core-symbol head*)
-                                ns* (namespace head*)]
-                            (if (and (= s head*) ns*
-                                     (contains? '#{clojure.core cljs.core squint.core cherry.core}
-                                                (get-in current-ns [:ns-aliases (symbol ns*)])))
-                              (symbol (name head*))
-                              s))
+                     head (resolve-head head* env)
                      expr* expr
                      expr (if (not= head head*)
                             (with-meta (cons head (rest expr))
                               (meta expr))
                             expr)
                      head-str (str head)
-                     macro (when (and (symbol? head)
-                                      (not (:squint.compiler/skip-macro mexpr))
-                                      (not excluded?)
-                                      (not (contains? (:var->ident env) head*)))
-                             ;; TODO: check excluded
-                             (or (built-in-macros (strip-core-symbol head))
-                                 (cc/lookup-macro head env built-in-macro-nss)))]
+                     macro (find-macro expr* env)]
                  (if macro
-                   (let [;; fix for calling macro with more than 20 args
-                         #?@(:cljs [macro (or (.-afn ^js macro) macro)])
-                         new-expr (apply macro expr (assoc env
-                                                           ;; Added for CLJS compat
-                                                           :ns {:name (cc/current-ns env)}
-                                                           :utils {:emit emit})
-                                         (rest expr))]
-                     (emit new-expr env))
+                   (emit (expand macro expr* env) env)
                    (cond
                      (and (= \. (.charAt head-str 0))
                           (> (count head-str) 1)
@@ -306,9 +422,7 @@
                           (str/ends-with? head-str "."))
                      (emit (list* 'new (symbol (subs head-str 0 (dec (count head-str)))) (rest expr))
                            env)
-                     (and (special-form? head)
-                          (not excluded?)
-                          (not (contains? (:var->ident env) head))) (cc/emit-special head env expr)
+                     (special-form? expr* env) (cc/emit-special head env expr)
                      (infix-operator? env head) (emit-infix head env expr)
                      (prefix-unary? head) (emit-prefix-unary head expr)
                      (suffix-unary? head) (emit-suffix-unary head expr)
@@ -327,11 +441,21 @@
          env*)
         (ast/with-loc expr))))
 
+(defn- expand-map
+  "Returns the doto form that squint compiles the map literal expr to when an
+  object literal can't hold its keys, or nil when each key is a string, a
+  keyword or, in a quote, a symbol."
+  [expr env]
+  (when-not (every? #(or (string? %)
+                         (keyword? %)
+                         (and (:quote env)
+                              (symbol? %))) (keys expr))
+    (list* 'doto {} (map (fn [[k v]]
+                           (list 'clojure.core/unchecked-set k v)) expr))))
+
 (defn emit-map [expr env]
-  (-> (if (every? #(or (string? %)
-                       (keyword? %)
-                       (and (:quote env)
-                            (symbol? %))) (keys expr))
+  (-> (if-let [expansion (expand-map expr env)]
+        (emit expansion env)
         (let [env* env
               env (dissoc env :jsx)
               expr-env (assoc env :context :expr)
@@ -347,10 +471,7 @@
               keys (interpose ", " (mapv mk-pair (seq expr)))]
           (escape-jsx (-> (cc/emit-with-meta (ast/raw "({" keys "})") expr env)
                           (emit-return env))
-                      env*))
-        (let [expr (list* 'doto {} (map (fn [[k v]]
-                                          (list 'clojure.core/unchecked-set k v)) expr))]
-          (emit expr env)))
+                      env*)))
       (cc/tagged-expr 'object true)))
 
 (defn emit-set [expr env]

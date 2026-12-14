@@ -5,6 +5,9 @@ target
 node_modules
 .shadow-cljs
 lib
+/core.d.ts
+/string.d.ts
+/src/squint/*.d.ts
 report.html
 test/scratch.js
 dist

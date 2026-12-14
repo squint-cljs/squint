@@ -70,6 +70,12 @@ function recordSeq(rec) {
   return seq(Object.entries(rec));
 }
 
+/**
+ * Gives the prototype of a defrecord type the record protocols.
+ * @param {any} proto
+ * @param {string[]} basis
+ * @param {any} [aliases]
+ */
 export function attach(proto, basis, aliases) {
   proto[IRecord.__sym] = basis;
   proto[ILookup__lookup] = recordLookup;

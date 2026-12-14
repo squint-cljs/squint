@@ -1,5 +1,6 @@
 (ns squint.internal.protocols
   (:require [clojure.core :as core]
+            [squint.compiler.jsdoc :as jsdoc]
             [squint.compiler.utils :as utils]))
 
 (core/defn- registry-key
@@ -16,13 +17,15 @@
 (core/defn- emit-protocol-method-arity
   ;; NOTE: call (unchecked-get this sym) in head position so it compiles to a
   ;; bound method call this[sym](..) - deftype/reify bodies rely on `this`.
-  [proto-method mname method-sym qualified-name evm? args]
-  (let [this (first args)
-        slot-call `((cljs.core/unchecked-get ~this ~method-sym) ~@args)
+  [env proto-method mname method-sym qualified-name evm? params]
+  (let [args (mapv jsdoc/untag params)
+        this (first args)
+        slot `(cljs.core/unchecked-get ~(jsdoc/any-cast env this) ~method-sym)
+        slot-call `(~slot ~@args)
         miss `(throw (clojure.core/missing-protocol ~proto-method ~this))]
-    `(~args
+    `(~params
       (if (nil? ~this)
-        (let [f# (cljs.core/unchecked-get ~mname nil)]
+        (let [f# (cljs.core/unchecked-get ~(jsdoc/any-cast env (jsdoc/untag mname)) ~(jsdoc/any-cast env nil))]
           (if (cljs.core/undefined? f#)
             ~miss
             (f# ~@args)))
@@ -30,12 +33,12 @@
            ;; :extend-via-metadata: fall back to the metadata impl, looked up
            ;; under the fully-qualified method name, when the slot is absent.
            ;; Pins get+meta, so only emitted on opt-in (CLJS parity).
-           `(if (cljs.core/undefined? (cljs.core/unchecked-get ~this ~method-sym))
+           `(if (cljs.core/undefined? ~slot)
               (if-let [f# (get (meta ~this) ~qualified-name)]
                 (f# ~@args)
                 ~miss)
               ~slot-call)
-           `(if (cljs.core/undefined? (cljs.core/unchecked-get ~this ~method-sym))
+           `(if (cljs.core/undefined? ~slot)
               ~miss
               ~slot-call))))))
 
@@ -54,7 +57,7 @@
         (js/Symbol.for ~qualified-name))
       (defn ~mname
         ~@(when mdocs [mdocs])
-        ~@(map #(emit-protocol-method-arity (str p "." mname) mname method-sym qualified-name evm? %) margs)))))
+        ~@(map #(emit-protocol-method-arity env (str p "." mname) mname method-sym qualified-name evm? %) margs)))))
 
 (core/defn core-defprotocol
   [_&form &env p & doc+methods]
@@ -122,6 +125,16 @@
                (core/when (symbol? source)
                  (str source))))))
 
+(core/defn- add-return-tag
+  "Returns the arities of a method whose name has the tag tag, each argument
+  vector tagged with the return type of its arity, see jsdoc/return-tag."
+  [tag method-bodies]
+  (cond
+    (nil? tag) method-bodies
+    (vector? (first method-bodies)) (let [[params & body] method-bodies]
+                                      (cons (vary-meta params assoc :tag (jsdoc/return-tag params tag)) body))
+    :else (map #(add-return-tag tag %) method-bodies)))
+
 (core/defn- emit-type-method
   [env psym type-sym method]
   (let [pns (protocol-ns env psym)
@@ -134,23 +147,26 @@
         msym (if object?
                (utils/munge** (name mname))
                (symbol pns (str (name psym) "_" (name mname))))
-        f `(fn ~@((if object? object-method insert-this) (rest method)))]
+        ;; the qualified mname has no metadata, so the tag is read from the name as written
+        returns (:tag (meta (first method)))
+        f (with-meta `(fn ~@((if object? object-method insert-this) (add-return-tag returns (rest method))))
+            {:squint.compiler/jsdoc-this "any"})]
     (if (nil? type-sym)
       `(let [f# ~f]
          (cljs.core/unchecked-set
-          ~mname
-          ~type-sym f#))
+          ~(jsdoc/any-cast env (jsdoc/untag mname))
+          ~(jsdoc/any-cast env nil) f#))
       `(let [f# ~f]
          (cljs.core/unchecked-set
-          (.-prototype ~type-sym) ~msym f#)))))
+          ~(jsdoc/any-cast env `(.-prototype ~type-sym)) ~msym f#)))))
 
 (core/defn- emit-type-methods
   [env type-sym [psym pmethods]]
   (let [flag (if (nil? type-sym)
                `(cljs.core/unchecked-set
-                 ~psym nil true)
+                 ~(jsdoc/any-cast env psym) ~(jsdoc/any-cast env nil) true)
                `(cljs.core/unchecked-set
-                 (.-prototype ~type-sym)
+                 ~(jsdoc/any-cast env `(.-prototype ~type-sym))
                  (cljs.core/unchecked-get ~psym "__sym") true))]
     ;; Object has no protocol marker
     `(~@(when-not (= 'Object psym) [flag])

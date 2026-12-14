@@ -21,6 +21,10 @@
          -dev             {:depends [watch serve-playground]}
          test:node        {:doc  "Run tests in Node.js"
                            :task (t/test-squint)}
+         declarations     {:doc  "Generate the .d.ts declarations of the runtime modules from the JSDoc in their sources"
+                           :task (t/generate-declarations)}
+         test:types       {:doc  "Check that each export of core, string, set, math and walk has JSDoc, generate the .d.ts declarations from it, and type-check the type tests in test/types (needs a built lib/)"
+                           :task (t/test-types {})}
          test:bb          {:doc         "Run tests in bb"
                            :extra-deps  {this/project {:local/root "."}}
                            :extra-paths ["test"]

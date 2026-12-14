@@ -10,6 +10,27 @@ import {
   ITransientSet__disjoin_BANG_,
 } from './core.js';
 
+/** @import { Nil, SetLike, Simplify, SortedMap, SortedSet } from './core.js' */
+/**
+ * @template S
+ * @typedef {unknown extends S ? any : S extends Iterable<infer E> ? E : never} SetItem
+ */
+/**
+ * The set a result is built from S: a sorted set stays sorted. Nil adds nothing.
+ * @template S
+ * @template E
+ * @typedef {unknown extends S ? any : S extends Nil ? never : S extends SortedSet<unknown> ? SortedSet<E> : Set<E>} SetOf
+ */
+/**
+ * null when S may be nil.
+ * @template S
+ * @typedef {unknown extends S ? never : [ Extract<S, Nil> ] extends [ never ] ? never : null} NilOf
+ */
+/**
+ * @template T
+ * @template KM
+ * @typedef {unknown extends T ? any : Simplify<{ [P in keyof T as P extends keyof KM ? (KM[P] extends PropertyKey ? KM[P] : P) : P]: T[P]; }>} RenameKeys
+ */
 function _bubble_max_key(k, coll) {
   const max = core.max_key(k, ...coll);
   return [max, ...coll.filter(x => x !== max)];
@@ -95,6 +116,13 @@ function _intersection2(x, y) {
   return removeWhere(x, (elem) => !setHas(y, elem));
 }
 
+/**
+ * nil with no sets, the set itself with one. The result has the kind of the
+ * smaller set (the first on a tie), and is nil when that set is nil.
+ * @template {[] | [unknown] | [SetLike<unknown> | Nil, ...(SetLike<unknown> | Nil)[]]} Ss
+ * @param {Ss} xs
+ * @returns {Ss extends [] ? null : Ss extends [infer S] ? S : SetOf<Ss[number], SetItem<Ss[0]>> | NilOf<Ss[number]>}
+ */
 export function intersection(...xs) {
   switch (xs.length) {
     case 0: return null;
@@ -126,6 +154,24 @@ function _difference2(x, y) {
   return res;
 }
 
+/**
+ * nil with no sets, the set itself with one. The result has the kind of the first set, and is nil when it is nil.
+ * @overload
+ * @returns {null}
+ */
+/**
+ * @template S
+ * @overload
+ * @param {S} s
+ * @returns {S}
+ */
+/**
+ * @template {SetLike<unknown> | Nil} S3
+ * @overload
+ * @param {S3} s
+ * @param {...(SetLike<unknown> | Nil)} sets
+ * @returns {SetOf<S3, SetItem<S3>> | NilOf<S3>}
+ */
 export function difference(...xs) {
   switch (xs.length) {
     case 0: return null;
@@ -146,6 +192,14 @@ function _union2(x, y) {
   return addAll(x, y);
 }
 
+/**
+ * nil with no sets, the set itself with one. The result has the kind of the
+ * larger set (the first on a tie), and is nil when that set is nil, as in
+ * ClojureScript, where (union nil #{}) is nil.
+ * @template {[] | [unknown] | (SetLike<unknown> | Nil)[]} Ss
+ * @param {Ss} xs
+ * @returns {Ss extends [] ? null : Ss extends [infer S] ? S : Ss extends [infer A, unknown] ? SetOf<Ss[number], SetItem<Ss[number]>> | NilOf<A> : SetOf<Ss[number], SetItem<Ss[number]>> | NilOf<Ss[number]>}
+ */
 export function union(...xs) {
   switch (xs.length) {
     case 0: return null;
@@ -164,6 +218,11 @@ function _subset_QMARK_2(x, y) {
   return true;
 }
 
+/**
+ * @param {SetLike<unknown> | Nil} x
+ * @param {SetLike<unknown> | Nil} y
+ * @returns {boolean}
+ */
 export function subset_QMARK_(x, y) {
   if (setSize(x) > setSize(y)) {
     return false;
@@ -171,6 +230,11 @@ export function subset_QMARK_(x, y) {
   return _subset_QMARK_2(x, y);
 }
 
+/**
+ * @param {SetLike<unknown> | Nil} x
+ * @param {SetLike<unknown> | Nil} y
+ * @returns {boolean}
+ */
 export function superset_QMARK_(x, y) {
   if (setSize(x) < setSize(y)) {
     return false;
@@ -178,6 +242,22 @@ export function superset_QMARK_(x, y) {
   return _subset_QMARK_2(y, x);
 }
 
+/**
+ * nil for a nil set; a sorted set stays sorted.
+ * @template {SetLike<unknown> | Nil} X
+ * @template {SetItem<X>} S
+ * @overload
+ * @param {(x: SetItem<X>) => x is S} pred
+ * @param {X} xset
+ * @returns {SetOf<X, S> | NilOf<X>}
+ */
+/**
+ * @template {SetLike<unknown> | Nil} X
+ * @overload
+ * @param {(x: SetItem<X>) => unknown} pred
+ * @param {X} xset
+ * @returns {SetOf<X, SetItem<X>> | NilOf<X>}
+ */
 export function select(pred, xset) {
   if (xset == null) {
     return null;
@@ -199,6 +279,14 @@ function slotMap(m) {
   return m != null && m[core.IAssociative__assoc] !== undefined;
 }
 
+/**
+ * An empty or nil kmap leaves the keys as they are.
+ * @template {object} T
+ * @template {{ [k: string]: string; } | Nil} const KM
+ * @param {T} map
+ * @param {KM} kmap
+ * @returns {RenameKeys<T, KM>}
+ */
 export function rename_keys(map, kmap) {
   const ks = core.keys(kmap) ?? [];
   let without = core.dissoc(map, ...ks);
@@ -222,10 +310,25 @@ export function rename_keys(map, kmap) {
   }, without);
 }
 
+/**
+ * @template {object} T
+ * @template {{ [k: string]: string; } | Nil} const KM
+ * @param {Iterable<T>} xrel
+ * @param {KM} kmap
+ * @returns {Set<RenameKeys<T, KM>>}
+ */
 export function rename(xrel, kmap) {
   return into_set_like(xrel, core.map(x => rename_keys(x, kmap), xrel));
 }
 
+/**
+ * @template {object} T
+ * @template {readonly (keyof T)[]} const Ks
+ * @overload
+ * @param {Iterable<T>} xrel
+ * @param {Ks} ks
+ * @returns {Set<Pick<T, Ks[number]>>}
+ */
 export function project(xrel, ...ks) {
   return into_set_like(xrel, core.map(x => core.select_keys(x, ...ks), xrel));
 }
@@ -239,6 +342,25 @@ function into_set_like(rel, elems) {
   return addAll(empty, elems);
 }
 
+/**
+ * A js/Map or sorted map gives a js/Map.
+ * @template K
+ * @template V
+ * @overload
+ * @param {ReadonlyMap<K, V> | SortedMap<K, V>} m
+ * @returns {Map<V, K>}
+ */
+/**
+ * @template {object} T
+ * @overload
+ * @param {T} m
+ * @returns {{ [k: string]: Extract<keyof T, string>; }}
+ */
+/**
+ * @overload
+ * @param {Nil} m
+ * @returns {{}}
+ */
 export function map_invert(xmap) {
   if (xmap == null) {
     return {};
@@ -250,6 +372,15 @@ export function map_invert(xmap) {
   return core.reduce_kv((m, k, v) => core.assoc_BANG_(m, v, k), empty, xmap);
 }
 
+/**
+ * The natural join on shared keys, or the join on kmap's keys to its values.
+ * @template {object} A
+ * @template {object} B
+ * @param {Iterable<A>} xrel
+ * @param {Iterable<B>} yrel
+ * @param {{ [k: string]: string; }} [kmap]
+ * @returns {Set<Simplify<Omit<B, keyof A> & A>>}
+ */
 export function join(xrel, yrel, kmap) {
   if (kmap === undefined) {  // natural join
     if (core.seq(xrel) && core.seq(yrel)) {

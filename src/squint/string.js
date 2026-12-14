@@ -2,6 +2,12 @@
 
 import { get, iterable, string_QMARK_ } from './core.js';
 
+/** @import { Nil, Seqable } from './core.js' */
+/**
+ * True for nil, "" and whitespace; false for anything that is not a string.
+ * @param {unknown} s
+ * @returns {boolean}
+ */
 export function blank_QMARK_(s) {
   if (s == null) return true;
   // a non-string is not blank, like CLJS
@@ -11,6 +17,12 @@ export function blank_QMARK_(s) {
   return false;
 }
 
+/**
+ * Replaces each character that is a key of cmap with its value. cmap is a map, not a function.
+ * @param {string} s
+ * @param {{ [ch: string]: unknown; } | ReadonlyMap<string, unknown> | Nil} cmap
+ * @returns {string}
+ */
 export function escape(s, cmap) {
   let buffer = '';
   const length = s.length;
@@ -22,6 +34,18 @@ export function escape(s, cmap) {
   return buffer;
 }
 
+/**
+ * (join coll) and (join sep coll). A nil coll gives "" and nil elements join as "".
+ * @overload
+ * @param {Seqable} coll
+ * @returns {string}
+ */
+/**
+ * @overload
+ * @param {unknown} sep
+ * @param {Seqable} coll
+ * @returns {string}
+ */
 export function join(sep, coll) {
   if (arguments.length === 1) {
     coll = sep;
@@ -40,14 +64,26 @@ export function join(sep, coll) {
   return ret;
 }
 
+/**
+ * @param {string} s
+ * @returns {string}
+ */
 export function trim(s) {
   return s.trim();
 }
 
+/**
+ * @param {string} s
+ * @returns {string}
+ */
 export function triml(s) {
   return s.trimStart();
 }
 
+/**
+ * @param {string} s
+ * @returns {string}
+ */
 export function trimr(s) {
   return s.trimEnd();
 }
@@ -62,6 +98,13 @@ function discardTrailingIfNeeded(limit, v) {
   return v;
 }
 
+/**
+ * A positive limit caps the number of parts; without one, trailing empty strings are dropped.
+ * @param {string} s
+ * @param {string | RegExp} re
+ * @param {number} [limit]
+ * @returns {string[]}
+ */
 export function split(s, re, limit) {
   // Clojure's limit caps the number of splits and keeps the remainder, unlike
   // JS String.prototype.split which truncates the result. Only a positive
@@ -84,10 +127,20 @@ export function split(s, re, limit) {
   return parts;
 }
 
+/**
+ * @param {string} s
+ * @param {string} substr
+ * @returns {boolean}
+ */
 export function starts_with_QMARK_(s, substr) {
   return s.startsWith(substr);
 }
 
+/**
+ * @param {string} s
+ * @param {string} substr
+ * @returns {boolean}
+ */
 export function ends_with_QMARK_(s, substr) {
   return s.endsWith(substr);
 }
@@ -119,6 +172,23 @@ const replaceWith = function(f) {
   };
 };
 
+/**
+ * Replaces every match. A replacement function receives the match, its offset and s.
+ * @overload
+ * @param {string} s
+ * @param {string} match
+ * @param {string | ((match: string, offset: number, s: string) => unknown)} replacement
+ * @returns {string}
+ */
+/**
+ * Replaces every match. A replacement function receives the match string, or
+ * [match group1 ...] when the regex has groups; a RegExp type does not say which.
+ * @overload
+ * @param {string} s
+ * @param {RegExp} match
+ * @param {string | ((match: any) => unknown)} replacement
+ * @returns {string}
+ */
 export function replace(s, match, replacement) {
   if (string_QMARK_(match)) {
     return s.replace(new RegExp(escapeRegex(match), "g"), replacement);
@@ -134,6 +204,23 @@ export function replace(s, match, replacement) {
   throw `Invalid match arg: ${match}`;
 }
 
+/**
+ * Replaces the first match. A replacement function receives the match, its offset and s.
+ * @overload
+ * @param {string} s
+ * @param {string} match
+ * @param {string | ((match: string, offset: number, s: string) => unknown)} replacement
+ * @returns {string}
+ */
+/**
+ * Replaces the first match. A replacement function receives the match string,
+ * or [match group1 ...] when the regex has groups; a RegExp type does not say which.
+ * @overload
+ * @param {string} s
+ * @param {RegExp} match
+ * @param {string | ((match: any) => unknown)} replacement
+ * @returns {string}
+ */
 export function replace_first(s, match, replacement) {
   if (match instanceof RegExp && typeof replacement === 'function') {
     return s.replace(match, replaceWith(replacement));
@@ -141,10 +228,21 @@ export function replace_first(s, match, replacement) {
   return s.replace(match, replacement);
 }
 
+/**
+ * @param {string} s
+ * @returns {string[]}
+ */
 export function split_lines(s) {
   return split(s, /\n|\r\n/);
 }
 
+/**
+ * nil when value does not occur.
+ * @param {string} s
+ * @param {string} value
+ * @param {number} [from]
+ * @returns {number | null}
+ */
 export function index_of(s, value, from) {
   const res = s.indexOf(value, from);
   if (res < 0) {
@@ -153,6 +251,13 @@ export function index_of(s, value, from) {
   return res;
 }
 
+/**
+ * nil when value does not occur.
+ * @param {string} s
+ * @param {string} value
+ * @param {number} [from]
+ * @returns {number | null}
+ */
 export function last_index_of(s, value, from) {
   const res = s.lastIndexOf(value, from);
   if (res < 0) {
@@ -161,24 +266,45 @@ export function last_index_of(s, value, from) {
   return res;
 }
 
+/**
+ * @param {string} s
+ * @returns {string}
+ */
 export function lower_case(s) {
   return s.toLowerCase();
 }
 
+/**
+ * @param {string} s
+ * @returns {string}
+ */
 export function upper_case(s) {
   return s.toUpperCase();
 }
 
+/**
+ * @param {string} s
+ * @returns {string}
+ */
 export function capitalize(s) {
   if (s.length === 0) return s;
   if (s.length === 1) return s.toUpperCase();
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
 
+/**
+ * @param {string} s
+ * @returns {string}
+ */
 export function reverse(s) {
   return [...s].reverse().join('');
 }
 
+/**
+ * @param {string} s
+ * @param {string} substr
+ * @returns {boolean}
+ */
 export function includes_QMARK_(s, substr) {
   return s.indexOf(substr) != -1;
 }

@@ -8,6 +8,7 @@
    [clojure.walk :as walk]
    [promesa.core :as p]
    [squint.compiler :as squint]
+   [squint.compiler.source-map :as sm]
    [squint.dce-test]
    [squint.destructure-test]
    [squint.edn-test]
@@ -5210,6 +5211,111 @@ new Foo();")
     (is (= 3 (.-version m)))
     (is (= ["m.cljs"] (vec (.-sources m))))
     (is (str/includes? (.-mappings m) ";"))))
+
+(defn- jsdoc! [src]
+  (jss! src {:jsdoc true}))
+
+(deftest jsdoc-test
+  (is (str/includes? (jsdoc! "(defn ^number inc2 [^number x] (+ 1 x))")
+                     "var inc2 = /** @returns {number} */ function (/** @type {number} */ x) {"))
+  (is (= "x" (jsv! "(defn f [^\"{'first-name': string}\" {:keys [first-name]}] first-name) (f {:first-name \"x\"})" {:jsdoc true})))
+  (is (str/includes? (jsdoc! "(defn f [^long x] x)") "var f = function (x) {"))
+  (is (re-find #"const /\*\* @type \{T\} \*/ y_\d+ = x;" (jsdoc! "(defn ^{:template [T]} f [x] (let [^T y x] y))")))
+  (is (str/includes? (jsdoc! "(defn f [^array a ^set s ^object o ^js j] a)")
+                     "function (/** @type {any[]} */ a, /** @type {Set<any>} */ s, /** @type {Record<string, any>} */ o, j) {"))
+  (is (re-find #"function \(/\*\* @type \{\{a: number\}\} \*/ p__\d+\)" (jsdoc! "(defn f [^\"{a: number}\" {:keys [a]}] a)")))
+  (is (str/includes? (jsdoc! "(defn f [] (this-as t t))") "var f = /** @this {any} */ function () {"))
+  (is (not (str/includes? (jss! "(defn ^number inc2 [^number x] (+ 1 x))") "/**"))))
+
+(deftest jsdoc-arities-test
+  (is (str/includes? (jsdoc! "(defn ^number multi ([^number a] a) (^string [^number a ^number b] (str a b)))")
+                     "var multi = /** @type {{(a: number): number; (a: number, b: number): string}} */ (/* @__PURE__ */ (() => {"))
+  (is (re-find #"let /\*\* @type \{any\} \*/ multi_\d+ = null;" (jsdoc! "(def f (fn ^number multi ([^number x] x) ([^number x _y] x)))")))
+  (is (str/includes? (jsdoc! "(defn ^number sum [^number x & ^\"number[]\" xs] (apply + x xs))")
+                     "var sum = /** @type {(x: number, ...xs: number[]) => number} */ (/* @__PURE__ */ (() => {"))
+  (is (str/includes? (jsdoc! "(defn ^{:template [T]} f [^T x & xs] x)") "@type {<T>(x: T, ...xs: any[]) => any}"))
+  (is (str/includes? (jsdoc! "(def f (fn vari [x & xs] x))") "const /** @type {any} */ vari = ")))
+
+(deftest jsdoc-wrappers-test
+  (is (re-find #"\(\(/\*\* @type \{any\} \*/ G__\d+\)=>" (jsdoc! "(def m (assoc {:a (f)} :a 2))")))
+  (is (re-find #"\(\(/\*\* @type \{any\} \*/ G__\d+, G__\d+\)=>" (jsdoc! "(defn f [k] (get {:a 1} k 0))"))))
+
+(deftest jsdoc-let-test
+  (is (re-find #"const /\*\* @type \{number\} \*/ a_\d+ = " (jsdoc! "(defn f [m] (let [{:keys [^number a]} m] a))"))))
+
+(deftest jsdoc-def-test
+  (is (str/includes? (jsdoc! "(def ^\"(x: number) => number\" f (fn [x] x))") "var /** @type {(x: number) => number} */ f = ")))
+
+(deftest jsdoc-require-test
+  (testing ":require-types imports a module's types under :jsdoc"
+    (let [src "(ns a (:require-types [\"./types.js\" :as t])) (defn f [^t/User u] u)"]
+      (is (str/includes? (:imports (squint/compile-string* src {:jsdoc true}))
+                         "/** @import * as t from './types.js' */"))
+      (is (str/includes? (jsdoc! src) "function (/** @type {t.User} */ u)"))))
+  (testing "the alias of an :as require names the module's types"
+    (is (str/includes? (jsdoc! "(ns a (:require [\"./db.js\" :as db])) (defn f [^db/Row r] r)")
+                       "function (/** @type {db.Row} */ r)")))
+  (testing ":require-types takes a JavaScript module and an alias"
+    (is (thrown? js/Error (jsdoc! "(ns a (:require-types [\"./types.js\"]))"))))
+  (testing "without :jsdoc squint ignores :require-types"
+    (is (string? (jss! "(ns a (:require-types [\"./types.js\"]))")))))
+
+(deftest jsdoc-defclass-test
+  (let [js (jsdoc! "(defclass A (field ^string label) (constructor [this ^string l] (set! label l))
+                      Object (^number size [this ^number by] by))")]
+    (is (str/includes? js "/** @type {string} */ label = /** @type {any} */ (undefined);"))
+    (is (str/includes? js "constructor(/** @type {string} */ l)"))
+    (is (str/includes? js "/** @returns {number} */ size(/** @type {number} */ by)"))))
+
+(deftest jsdoc-cast-test
+  (is (str/includes? (jsdoc! "(defn f [m] ^number (get m :a))")
+                     "return /** @type {number} */ (squint_core.get(m, \"a\"));"))
+  (is (not (str/includes? (jsdoc! "(defn f [x y] (if (= x y) 2 3))") "@type")))
+  (is (str/includes? (jsdoc! "(defn f [x] (.toFixed ^number x))") "return /** @type {number} */ (x).toFixed();"))
+  (let [js (jsdoc! "(defn f [n] ^number (if (pos? n) (recur (dec n)) n))")]
+    (is (str/includes? js "continue;"))
+    (is (str/includes? js "return /** @type {number} */ (n)};")))
+  (is (re-find #"return /\*\* @type \{Foo\} \*/ \(G__\d+_\d+\);" (jsdoc! "(defn f [k] ^js/Foo (let [v 1] {(k) v}))")))
+  (is (str/includes? (jsdoc! "(defn f [] ^\"(x: number) => number\" (fn [x] x))")
+                     "return /** @type {(x: number) => number} */ (function (x) {"))
+  (is (re-find #"return squint_core\.get\(y_\d+, \"a\"\);" (jsdoc! "(defn f [x] (let [y ^object (.foo x)] (get y :a)))")))
+  (is (str/includes? (jsdoc! "(defn f [x] #jsx [:div ^string (f x)])") "<div>{/** @type {string} */ (f(x))}</div>"))
+  (is (re-find #"catch\(e_\d+\)\{" (jsdoc! "(defn f [] (try (g) (catch :default ^js/Error e e)))"))))
+
+(deftest jsdoc-protocols-test
+  (let [js (jsdoc! "(defprotocol P (p [this])) (extend-type nil P (p [this] 0)) (extend-type js/Date P (^string p [this] \"a\"))")]
+    (is (str/includes? js "(/** @type {any} */ (p)[/** @type {any} */ (null)]);"))
+    (is (str/includes? js "return (/** @type {any} */ (this$)[P_p])(this$)"))
+    (is (str/includes? js "(/** @type {any} */ (P)[/** @type {any} */ (null)] = true);"))
+    (is (re-find #"\(/\*\* @type \{any\} \*/ \(p\)\[/\*\* @type \{any\} \*/ \(null\)\] = f" js))
+    (is (str/includes? js "(/** @type {any} */ (Date.prototype)[(P[\"__sym\"])] = true);"))
+    (is (str/includes? js "(/** @type {any} */ (Date.prototype)[P_p] = f"))
+    (is (str/includes? js "(/** @this {any} @returns {string} */ function (this$) {")))
+  (is (re-find #"impl\d+_\d+ = \(/\*\* @this \{any\} \*/ function \(this\$, a\)"
+               (jsdoc! "(defprotocol P (p [this] [this a])) (extend-type js/Date P (p ([this] 1) ([this a] a)))")))
+  (is (re-find #"impl\d+_\d+ = \(/\*\* @this \{any\} \*/ function \(xs\)"
+               (jsdoc! "(deftype T [] Object (foo [this & xs] xs))"))))
+
+(deftest jsdoc-deftype-test
+  (is (str/includes? (jsdoc! "(deftype T [^number n])") "var T = function (/** @type {number} */ n) {"))
+  (let [js (jsdoc! "(defn f [^number n] (reify Object (toString [_] (str n))))")]
+    (is (re-find #"var Reify_\d+ = function \(/\*\* @type \{any\} \*/ n\) \{" js))
+    (is (str/includes? js "(squint$hoist$0 ??= squint$hoist$0_init()))(n));")))
+  (let [js (jsdoc! "(defrecord R [^number x])")]
+    (is (str/includes? js "var R = function R (/** @type {number} */ x) {"))
+    (is (str/includes? js "var map__GT_R = function (/** @type {any} */ m) {"))
+    (is (re-find #"\(/\*\* @type \{any\} \*/ \(r__\d+__auto__\)\[k__\d+__auto__\] = v__\d+__auto__\);" js))))
+
+(deftest source-map-decode-test
+  (testing "decode-mappings inverts encode"
+    (let [segments [[0 0 0 0 0] [0 7 3 2 0] [2 40 2 3 1]]]
+      (is (= segments (sm/decode-mappings (.-mappings (js/JSON.parse (sm/encode segments {:sources ["a.cljs" "b.cljs"]}))))))))
+  (testing "a segment without a source position is left out"
+    (is (= [[0 4 0 1 0]] (sm/decode-mappings "A,IAAC"))))
+  (testing "segment-at finds the last segment at or before a position, on its line or an earlier one"
+    (let [segments [[1 4 0 0 0] [3 0 1 0 0]]]
+      (is (= [1 4 0 0 0] (sm/segment-at segments 2 0)))
+      (is (nil? (sm/segment-at segments 0 5))))))
 
 (deftest emit-order-test
   (doseq [src ["(defn g [] (+ (f 1) #html [:div \"x\"]))"
