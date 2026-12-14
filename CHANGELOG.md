@@ -4,12 +4,12 @@
 
 ## 0.16.218
 
-- `(interleave)` with no colls returns an empty seq instead of one that never ends
+- `(interleave)` without args returns an empty instead of an infinite seq
+- two `def`s in one namespace that shadow a `:require` alias or `:refer` compile to distinct names
 - `clojure.string/replace` with an invalid match throws a message with the match instead of the literal text `$match`
-- a `defclass` setter emits its body as statements instead of returning its value, which `tsc` reports as an error
-- `assoc`, `assoc!` and `get` with a not-found value on an object that isn't a symbol, such as a map literal, evaluate an `await` or `yield` in their arguments in the enclosing function instead of emitting invalid JavaScript, and `get` evaluates such a not-found value even when the key is present, as in ClojureScript
+- a `defclass` setter emits its body as statements instead of returning its value
+- `assoc`, `assoc!` and `get` with a not-found value on an object that isn't a symbol, such as a map literal, evaluate an `await` or `yield` in their arguments in the enclosing function
 - `update-keys` of a vector and `update-keys` and `update-vals` of a record return a map, and both throw for a sorted set, like ClojureScript
-- two `def`s in one namespace that shadow a `:require` alias or `:refer` compile to distinct names instead of both to `G__1`, where a call to the first ran the second
 
 ## 0.16.217
 
