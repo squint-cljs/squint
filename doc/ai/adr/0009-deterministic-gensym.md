@@ -59,6 +59,9 @@ A name from `(:gensym env)` is local to one top-level form. Use it for locals,
 temps and IIFE params. Do not use it for a binding at module scope, an export,
 or any name another top-level form refers to.
 
+Exception: `["a$default" :refer [z]]` emits `import default$_1 from 'a'`
+from the counter. The ns form emits every import, so these names are distinct.
+
 Top-level `let` bindings use `clojure.core/gensym` (`emit-let` in
 `src/squint/compiler_common.cljc`). That counter is global to the compiler
 process, so it is unique across forms but not stable across compiles.
