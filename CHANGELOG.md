@@ -9,6 +9,7 @@
 - a `defclass` setter emits its body as statements instead of returning its value, which `tsc` reports as an error
 - `assoc`, `assoc!` and `get` with a not-found value on an object that isn't a symbol, such as a map literal, evaluate an `await` or `yield` in their arguments in the enclosing function instead of emitting invalid JavaScript, and `get` evaluates such a not-found value even when the key is present, as in ClojureScript
 - `update-keys` of a vector and `update-keys` and `update-vals` of a record return a map, and both throw for a sorted set, like ClojureScript
+- two `def`s in one namespace that shadow a `:require` alias or `:refer` compile to distinct names instead of both to `G__1`, where a call to the first ran the second
 
 ## 0.16.217
 

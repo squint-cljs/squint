@@ -3072,20 +3072,24 @@ with `backticks`")))]
       ;; qualified refs keep using the alias, bare refs use the renamed var
       (is (str/includes? s "s.bar()"))
       ;; the renamed var is exported back under its real name
-      (is (re-find #"export \{ G__\d+ as s" s))
+      (is (str/includes? s "export { G__s as s"))
       ;; the renamed var, not the alias, is what bare references and the fn body resolve to
-      (let [renamed (second (re-find #"var (G__\d+) = 1" s))]
-        (is (some? renamed))
-        (is (str/includes? s (str "(" renamed " + 1)"))))))
+      (is (str/includes? s "var G__s = 1"))
+      (is (str/includes? s "(G__s + 1)"))))
   (testing "a def whose name shadows a :refer renames the var, keeping the refer import"
     (let [s (squint/compile-string
              "(ns foo (:require [some-ns :refer [join]])) (def join 1) (inc join)")]
       (is (str/includes? s "import { join } from"))
       (is (not (str/includes? s "var join =")))
-      (is (re-find #"export \{ G__\d+ as join" s))
-      (let [renamed (second (re-find #"var (G__\d+) = 1" s))]
-        (is (some? renamed))
-        (is (str/includes? s (str "(" renamed " + 1)")))))))
+      (is (str/includes? s "export { G__join as join"))
+      (is (str/includes? s "var G__join = 1"))
+      (is (str/includes? s "(G__join + 1)"))))
+  (testing "two defs shadowing two aliases get distinct names"
+    (let [s (squint/compile-string
+             "(ns foo (:require [x.b :as b] [x.c :as c])) (defn b [] (b/f)) (defn c [] (c/g)) (b) (c)")]
+      (is (str/includes? s "G__b()"))
+      (is (str/includes? s "G__c()"))
+      (is (str/includes? s "export { G__b as b, G__c as c }")))))
 
 (deftest named-variadic-fn-munge-test
   (testing "a named variadic fn whose name munges (e.g. has !) emits valid JS and can self-recur"
