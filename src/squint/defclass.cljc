@@ -132,7 +132,7 @@
   (let [[fn-name arglist & body] object-fn
         [this-arg & arglist] arglist
         [arglist & body] (maybe-destructured arglist body)
-        env (update env :var->ident assoc 'super "super" this-arg (munge this-arg))
+        env (update env :locals assoc 'super "super" this-arg (munge this-arg))
         [env params] (emit-params env arglist)
         mf (meta fn-name)
         async? (:async mf)
@@ -189,7 +189,7 @@
                                (symbol (str "self__." (munge fld)))))
                       {}
                       field-syms)
-        fields-env (update env :var->ident (fn [vi]
+        fields-env (update env :locals (fn [vi]
                                              (-> (apply dissoc vi field-syms)
                                                  (merge field-locals))))
         ctor-arg-locals (cond->>  ctor-args
@@ -197,7 +197,7 @@
         ctor-args-munged (zipmap ctor-arg-locals
                                  (cond->> (map munge ctor-args)
                                    this-sym (cons (munge this-sym))))
-        ctor-args-env (update fields-env :var->ident (fn [vi]
+        ctor-args-env (update fields-env :locals (fn [vi]
                                                        (-> (apply dissoc vi ctor-arg-locals)
                                                            (merge ctor-args-munged))))
         object-fns (-> (some #(when (= 'Object (:protocol-name %)) %) protocols)

@@ -184,7 +184,7 @@
   (let [env (assoc enc-env :context :statement)
         gensym (:gensym env)
         local (gensym)
-        env (update env :var->ident assoc local local)]
+        env (update env :locals assoc local local)]
     (cond-> (ast/raw (emit (list 'js* (cc/replace-first* template "%s" (str local)) v)
                        env)
                  " {\n"
@@ -280,7 +280,7 @@
                      macro (when (and (symbol? head)
                                       (not (:squint.compiler/skip-macro mexpr))
                                       (not excluded?)
-                                      (not (contains? (:var->ident env) head*)))
+                                      (not (contains? (:locals env) head*)))
                              ;; TODO: check excluded
                              (or (built-in-macros (strip-core-symbol head))
                                  (cc/lookup-macro head env built-in-macro-nss)))]
@@ -308,7 +308,7 @@
                            env)
                      (and (special-form? head)
                           (not excluded?)
-                          (not (contains? (:var->ident env) head))) (cc/emit-special head env expr)
+                          (not (contains? (:locals env) head))) (cc/emit-special head env expr)
                      (infix-operator? env head) (emit-infix head env expr)
                      (prefix-unary? head) (emit-prefix-unary head expr)
                      (suffix-unary? head) (emit-suffix-unary head expr)

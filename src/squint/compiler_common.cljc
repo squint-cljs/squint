@@ -405,7 +405,7 @@
   before falling back to the core var."
   [env sym]
   (and (symbol? sym)
-       (not (contains? (:var->ident env) sym))
+       (not (contains? (:locals env) sym))
        (let [ns-state @(:ns-state env)
              current-ns (get ns-state (:current ns-state))]
          (and (not (contains? current-ns sym))
@@ -637,7 +637,7 @@
                        (when (and i (pos? i) (< i (dec (count s))))
                          (let [prefix (subs s 0 i)
                                head (symbol (first (str/split s #"\." 2)))]
-                           (when (and (not (contains? (:var->ident env) head))
+                           (when (and (not (contains? (:locals env) head))
                                       (not (contains? current-ns head))
                                       (not (get (:refers current-ns) head))
                                       (not (maybe-core-var head env))
@@ -690,7 +690,7 @@
                              ;; (same name), the short alias would resolve to the
                              ;; local in JS; use the collision-proof full-ns alias
                              (let [ns-state @(:ns-state env)
-                                   full-ns (when (or (contains? (:var->ident env) ns-sym)
+                                   full-ns (when (or (contains? (:locals env) ns-sym)
                                                      (contains? (get-in ns-state [(:current ns-state) :refers])
                                                                 ns-sym))
                                              (get-in ns-state [(:current ns-state) :ns-aliases ns-sym]))]
@@ -738,7 +738,7 @@
                                      (str (munge ns) "." (munge nm))
                                      (str "globalThis." (munge current) "." munged "." (munge nm))))
                                  (str munged "." (munge (name expr))))))))
-                     (if-let [renamed (get (:var->ident env) expr)]
+                     (if-let [renamed (get (:locals env) expr)]
                        (let [tag (:tag (meta renamed))]
                          (cond-> (if (:squint.compiler/no-rename (meta renamed))
                                    (str renamed)
@@ -773,7 +773,7 @@
           (emit-return (escape-jsx
                         (cond-> expr
                           (and (dynamic-name? orig-sym)
-                               (not (contains? (:var->ident env) orig-sym)))
+                               (not (contains? (:locals env) orig-sym)))
                           (str ".val"))
                         env)
                        env))))))
@@ -829,7 +829,7 @@
         env (assoc enc-env :context :expr)
         partitioned (partition 2 bindings)
         iife? (= :expr context)
-        upper-var->ident (:var->ident enc-env)
+        upper-var->ident (:locals enc-env)
         [bindings var->ident]
         (let [env (dissoc env :top-level)]
           (reduce (fn [[acc var->ident] [var-name rhs]]
@@ -838,7 +838,7 @@
                           renamed (if rename? (munge (gensym var-name))
                                       (munge var-name))
                           lhs (str renamed)
-                          rhs (emit rhs (assoc env :var->ident var->ident))
+                          rhs (emit rhs (assoc env :locals var->ident))
                           tag (:tag rhs)
                           expr (ast/node {:type :variable-declaration
                                           :kind (if (or loop? top-level?
@@ -855,7 +855,7 @@
                       [(conj acc expr) var->ident]))
                   [[] upper-var->ident]
                   partitioned))
-        enc-env (assoc enc-env :var->ident var->ident :top-level false)
+        enc-env (assoc enc-env :locals var->ident :top-level false)
         body (let [recur-targets (if loop? (map var->ident (map first partitioned))
                                      (:recur-targets enc-env))]
                (emit-do (-> (if iife?
@@ -1492,7 +1492,7 @@
 
 (defmethod emit-special 'squint.impl/hoist* [_ env [_ local body]]
   ;; runs body once, on first use, in a module-level init fn without the enclosing locals
-  (let [init-body (emit body (assoc env :var->ident {} :context :statement :top-level false))
+  (let [init-body (emit body (assoc env :locals {} :context :statement :top-level false))
         ret (ast/raw init-body "\nreturn " (munge local) ";\n")]
     (if-let [hoisted (:hoisted env)]
       (let [idx (count @hoisted)
@@ -1537,14 +1537,14 @@
     (reduce (fn [[env sig seen] param]
               (if (map? param)
                 (let [params (map-params param)]
-                  [(update env :var->ident (fn [m]
+                  [(update env :locals (fn [m]
                                              (-> m
                                                  (merge params))))
                    (conj sig param)
                    (into seen params)])
                 (if (contains? seen param)
                   (let [new-param (gen-param param gensym)
-                        env (update env :var->ident (fn [m]
+                        env (update env :locals (fn [m]
                                                       (->
                                                        m
                                                        (assoc param new-param))))
@@ -1552,7 +1552,7 @@
                         seen (conj seen param)]
                     [env sig seen])
                   (let [new-param (gen-param param identity)]
-                    [(update env :var->ident (fn [m]
+                    [(update env :locals (fn [m]
                                                (-> m
                                                    (assoc param new-param))))
                      (conj sig new-param)
@@ -1622,7 +1622,7 @@
         (-> (if name
               (let [body (rest expr)
                     ;; the fn name is a local in its body
-                    env (update env :var->ident assoc name
+                    env (update env :locals assoc name
                                 (with-meta (symbol (str (munge name))) {:squint.compiler/no-rename true}))]
                 (assoc (emit-function env name signature body)
                        :id (munge name)))
@@ -1679,7 +1679,7 @@
                    (emit-do env try-body)
                    "}\n"
                    (when-let [[_ _exception binding & catch-body] (first catch-clause)]
-                     (let [env (update env :var->ident (fn [m]
+                     (let [env (update env :locals (fn [m]
                                                          (-> m
                                                              (assoc binding (gensym (munge binding))))))]
                        (ast/raw "catch(" (emit binding (expr-env env)) "){\n"
@@ -1708,7 +1708,7 @@
         current (:current st)
         argc (count args)
         callee-tag (when (and sym? (#{1 2} argc) (not= :cherry (:target env)))
-                     (or (:tag (meta (get (:var->ident env) fname)))
+                     (or (:tag (meta (get (:locals env) fname)))
                          (get-in st [current fname :tag])))
         ;; a collection callee calls as (get coll k); a keyword callee, repped
         ;; as a string, calls as (get coll k) with coll and key swapped
@@ -1757,7 +1757,7 @@
         bindings (take-nth 2 form)
         fns (take-nth 2 (rest form))
         binding-map (zipmap bindings (map gensym bindings))
-        env (update env :var->ident (fn [m]
+        env (update env :locals (fn [m]
                                       (-> m
                                           (merge binding-map))))
         bindings (map #(vary-meta (get binding-map %) assoc :squint.compiler/no-rename true) bindings)
@@ -2184,7 +2184,7 @@
                    (->
                     env
                     (update
-                     :var->ident
+                     :locals
                      (fn [vi]
                        (-> vi
                            (merge
@@ -2196,7 +2196,7 @@
 
 (defmethod emit-special 'record-methods* [_ env [_ fields form]]
   (emit form
-        (update env :var->ident
+        (update env :locals
                 (fn [vi]
                   (merge vi
                          (zipmap fields
