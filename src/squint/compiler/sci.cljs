@@ -60,7 +60,7 @@
                          target)))]
     (cond
       (and (nil? (namespace sym))
-           (contains? (:var->ident env) nm-sym))
+           (contains? (:locals env) nm-sym))
       {:name nm-sym :local true}
 
       lib-var-ns

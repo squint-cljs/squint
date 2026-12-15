@@ -2,6 +2,10 @@
 
 [Squint](https://github.com/squint-cljs/squint): Light-weight ClojureScript dialect
 
+## Unreleased
+
+- a macro's `&env` contains the locals in scope under `:locals`, keyed by symbol
+
 ## 0.16.218
 
 - `(interleave)` without args returns an empty instead of an infinite seq

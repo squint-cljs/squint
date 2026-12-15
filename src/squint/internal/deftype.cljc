@@ -204,7 +204,7 @@
   [&form &env & impls]
   (core/let [t ((:gensym &env) "Reify")
              ;; every local in scope, like CLJS
-             fields (vec (sort-by core/str (keys (:var->ident &env))))
+             fields (vec (sort-by core/str (keys (:locals &env))))
              [fpps pmasks] (prepare-protocol-masks &env impls)
              t (vary-meta t assoc
                           :protocols (collect-protocols impls &env)

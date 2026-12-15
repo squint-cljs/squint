@@ -523,7 +523,7 @@
   property read, which can run a getter."
   [env x]
   (or (and (symbol? x)
-           (some->> (get (:var->ident env) x) str (re-matches #"[A-Za-z_$][A-Za-z0-9_$]*")))
+           (some->> (get (:locals env) x) str (re-matches #"[A-Za-z_$][A-Za-z0-9_$]*")))
       (keyword? x) (string? x) (number? x) (boolean? x) (nil? x)))
 
 (defn- emit-expr [env form]

@@ -4796,6 +4796,19 @@ new Foo();")
                           :elide-exports true
                           :top-level false}))))))
 
+(deftest macro-env-locals-test
+  (let [compiler-macros
+        {'custom {'local? (fn [_ env sym]
+                            (contains? (:locals env) sym))}}]
+    (is (= [true false]
+           (js->clj (js/eval (squint/compile-string
+                              "(let [x 1] [(custom/local? x) (custom/local? y)])"
+                              {:context :expr
+                               :macros compiler-macros
+                               :elide-imports true
+                               :elide-exports true
+                               :top-level false})))))))
+
 (deftest compile-string-macros-js-test
   (let [compiler-macros #js {:custom
                              #js {:expr-and (fn [_ _ & args]
