@@ -60,7 +60,7 @@
             false)
           true xs))
 
-(defn- write-function [{:keys [id params body async generator expression]
+(defn- write-function [{:keys [id params body async generator expression jsdoc]
                        :as n} out enter exit]
   (let [f (:emit out)
         arrow? (= :arrow-function-expression (:type n))
@@ -68,6 +68,7 @@
         params! #(do (f "(") (write-each params ", " out enter exit) (f ")"))
         stmts (:body body)
         body! #(if expression (w body) (do (f " {\n") (w stmts) (f "\n}")))]
+    (when jsdoc (f jsdoc))
     (when async (f "async "))
     (cond
       (::iife n)

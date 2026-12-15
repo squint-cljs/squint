@@ -1564,6 +1564,27 @@
   (let [keys (:keys x)]
     (str "{" (str/join "," (map munge keys)) "}")))
 
+(defn ts-type
+  "Returns the TypeScript type of a :ts/type value."
+  [t]
+  (cond (nil? t) "null"
+        (string? t) t
+        (keyword? t) (pr-str (name t))
+        (symbol? t) (str t)
+        (map? t) (str "{"
+                      (str/join ", "
+                                (map (fn [[k v]]
+                                       (let [opt? (and (vector? v) (= '? (first v)))]
+                                         (str (pr-str (name k)) (when opt? "?") ": " (ts-type v))))
+                                     t))
+                      "}")
+        (vector? t) (let [[op & args] t]
+                      (case op
+                        or (str/join " | " (map ts-type args))
+                        ? (str (ts-type (first args)) " | null")
+                        ts (first args)
+                        (str op "<" (str/join ", " (map ts-type args)) ">")))))
+
 (defn emit-function [env _name sig body]
   ;; (assert (or (symbol? name) (nil? name)))
   (assert (vector? sig))
@@ -1571,6 +1592,8 @@
         arrow? (:arrow env)
         single-expr-arrow? (and arrow? (= 1 (count body)))
         method? (:squint.compiler/method (meta sig))
+        ret-type (:ts/type (meta sig))
+        param-types (mapv #(:ts/type (meta %)) sig)
         [env sig] (->sig env sig)
         recur-targets (if method?
                         (with-meta (subvec sig 1) {:squint.compiler/method true})
@@ -1589,10 +1612,15 @@
                    (ast/raw "while(true){\n" body "\nbreak;}")
                    body)]
         (ast/node {:type (if arrow? :arrow-function-expression :function-expression)
-                   :params (mapv (fn [x]
-                                  (if (map? x)
-                                    (destructured-map env x)
-                                    x)) sig)
+                   :jsdoc (when ret-type (str "/** @returns {" (ts-type ret-type) "} */ "))
+                   :params (mapv (fn [x t]
+                                   (let [x (if (map? x)
+                                             (destructured-map env x)
+                                             x)]
+                                     (if t
+                                       (str "/** @type {" (ts-type t) "} */ " x)
+                                       x)))
+                                 sig param-types)
                    :async (boolean (:async env))
                    :generator (boolean (:gen env))
                    :expression (boolean single-expr-arrow?)
