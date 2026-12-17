@@ -60,3 +60,16 @@ function narrow(s: string | null): string {
   return 'none';
 }
 narrow(null);
+
+function narrowElse(x: string | number[] | null): number {
+  if (c.string_QMARK_(x)) return x.length;
+  if (c.array_QMARK_(x)) return x[0];
+  return 0;
+}
+narrowElse(null);
+expect<Equal<ReturnType<typeof kwAny>, any>>();
+function kwAny() { return c.keyword(untyped); }
+expect<Equal<ReturnType<typeof reFind>, string | (string | undefined)[] | null>>();
+function reFind() { return c.re_find(/a(b)?/, 'a'); }
+// @ts-expect-error inc takes a number
+c.inc('1');
