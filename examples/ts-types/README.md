@@ -1,6 +1,6 @@
 # ts-types
 
-Type check squint output with TypeScript, from `:ts/type` metadata.
+Type check squint output with TypeScript, from `:ts` metadata.
 
 ```sh
 ../../node_cli.js compile --source-map demo.cljs

@@ -1566,25 +1566,10 @@
     (str "{" (str/join "," (map munge keys)) "}")))
 
 (defn ts-type
-  "Returns the TypeScript type of a :ts/type value."
-  [t]
-  (cond (nil? t) "null"
-        (string? t) t
-        (keyword? t) (pr-str (name t))
-        (symbol? t) (str t)
-        (map? t) (str "{"
-                      (str/join ", "
-                                (map (fn [[k v]]
-                                       (let [opt? (and (vector? v) (= '? (first v)))]
-                                         (str (pr-str (name k)) (when opt? "?") ": " (ts-type v))))
-                                     t))
-                      "}")
-        (vector? t) (let [[op & args] t]
-                      (case op
-                        or (str/join " | " (map ts-type args))
-                        ? (str (ts-type (first args)) " | null")
-                        ts (first args)
-                        (str op "<" (str/join ", " (map ts-type args)) ">")))))
+  "Returns the TypeScript type in the :ts metadata of x, or nil if it is not a string."
+  [x]
+  (let [t (:ts (meta x))]
+    (when (string? t) t)))
 
 (defn emit-function [env _name sig body]
   ;; (assert (or (symbol? name) (nil? name)))
@@ -1593,9 +1578,9 @@
         arrow? (:arrow env)
         single-expr-arrow? (and arrow? (= 1 (count body)))
         method? (:squint.compiler/method (meta sig))
-        ret-type (:ts/type (meta sig))
+        ret-type (ts-type sig)
         this? (:squint.compiler/this (meta sig))
-        param-types (mapv #(:ts/type (meta %)) sig)
+        param-types (mapv ts-type sig)
         [env sig] (->sig env sig)
         recur-targets (if method?
                         (with-meta (subvec sig 1) {:squint.compiler/method true})
@@ -1617,14 +1602,14 @@
                    :jsdoc (when (or this? ret-type)
                             (str "/** "
                                  (when this? "@this {any} ")
-                                 (when ret-type (str "@returns {" (ts-type ret-type) "} "))
+                                 (when ret-type (str "@returns {" ret-type "} "))
                                  "*/ "))
                    :params (mapv (fn [x t]
                                    (let [x (if (map? x)
                                              (destructured-map env x)
                                              x)]
                                      (if t
-                                       (str "/** @type {" (ts-type t) "} */ " x)
+                                       (str "/** @type {" t "} */ " x)
                                        x)))
                                  sig param-types)
                    :async (boolean (:async env))

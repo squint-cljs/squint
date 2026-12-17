@@ -3,7 +3,12 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 import { SourceMap } from 'node:module';
 
-const out = spawnSync('npx', ['tsc', '-p', '.', '--pretty', 'false'], { encoding: 'utf8' }).stdout;
+const tsc = spawnSync('npx', ['--no-install', 'tsc', '-p', '.', '--pretty', 'false'], { encoding: 'utf8' });
+if (!/error TS|^$/.test(tsc.stdout) || tsc.status > 2) {
+  console.error('tsc failed:', tsc.stdout || tsc.stderr);
+  process.exit(2);
+}
+const out = tsc.stdout;
 const maps = {};
 let errors = 0;
 for (const line of out.split('\n')) {
