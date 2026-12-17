@@ -1,4 +1,5 @@
 // POC: types for part of core.js. See doc/dev/ts-core-types.md.
+export * from './core_untyped.js';
 
 type Nil = null | undefined;
 type Simplify<T> = { [K in keyof T]: T[K] } & {};
