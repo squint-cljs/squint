@@ -28,7 +28,8 @@ function src(v) {
   if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return JSON.stringify(v);
   if (v instanceof Map) return `new Map([${[...v].map(([k, x]) => `[${src(k)}, ${src(x)}]`).join(', ')}])`;
   if (v instanceof Set) return `new Set([${[...v].map(src).join(', ')}])`;
-  if (Array.isArray(v)) return `[${v.map(src).join(', ')}]`;
+  // Array.from, not map: map on a squint list builds its result through the List constructor
+  if (Array.isArray(v)) return `[${Array.from(v, src).join(', ')}]`;
   if (v instanceof Date) return `new Date(${v.getTime()})`;
   if (v instanceof RegExp) return `new RegExp(${JSON.stringify(v.source)}, ${JSON.stringify(v.flags)})`;
   if (v instanceof Error) return `new Error(${JSON.stringify(v.message)})`;
@@ -117,6 +118,40 @@ const FIXED = [
   ...['re_find', 're_matches', 're_seq'].map((f) => [f, ['re', 'str']]),
   ['hash_ordered_coll', ['nums']], ['hash_unordered_coll', ['nums']], ['bounded_count', ['num', 'any']],
 ];
+function genColl() {
+  return pick([genArr, genMap, genObj, () => ({ v: new Set([1, 2]), t: 'Set<number>' }), () => ({ v: 'ab', t: 'string' }), () => ({ v: null, t: 'null' })])();
+}
+// an op built from a call template over the args v0, v1 and so on, and the runtime fn computing it
+const custom = (call, run, ...args) => ['custom', args, { call, run }];
+const B_OPS = [
+  () => { const x = genColl(); return ['vec', [arg(x.v, x.t)]]; },
+  () => { const x = genColl(); return ['set', [arg(x.v, x.t)]]; },
+  () => { const x = genColl(); return ['to_array', [arg(x.v, x.t)]]; },
+  () => { const x = genColl(); return ['empty', [arg(x.v, x.t)]]; },
+  () => { const a = genArr(); return ['aclone', [arg(a.v, a.t)]]; },
+  () => { const a = genArr(); return ['alength', [arg(a.v, a.t)]]; },
+  () => { const ps = Array.from({ length: Math.floor(rand() * 3) }, genPrim); return [pick(['vector', 'list', 'hash_set']), ps.map((p) => arg(p.v, p.t))]; },
+  () => { const x = pick([genArr, () => ({ v: new Set([1]), t: 'Set<number>' }), () => ({ v: null, t: 'null' })])(); const p = genPrim(); return ['conj', [arg(x.v, x.t), arg(p.v, p.t)]]; },
+  () => { const x = genColl(); const p = genPrim(); return ['cons', [arg(p.v, p.t), arg(x.v, x.t)]]; },
+  () => { const p = genPrim(); return [pick(['hash_map', 'array_map', 'js_obj']), [arg(pick(KEYS)), arg(p.v, p.t)]]; },
+  () => ['range', [arg(NUM(), 'number')]],
+  () => ['range', [arg(NUM(), 'number'), arg(NUM(), 'number')]],
+  () => { const p = genPrim(); return ['repeat', [arg(Math.floor(rand() * 3), 'number'), arg(p.v, p.t)]]; },
+  () => { const p = genPrim(); return custom('c.deref(c.atom(v0))', (x) => core.deref(core.atom(x)), arg(p.v, p.t)); },
+  () => { const p = genPrim(); return custom('c.reset_BANG_(c.atom(v0), v0)', (x) => core.reset_BANG_(core.atom(x), x), arg(p.v, p.t)); },
+  () => custom('c.swap_BANG_(c.atom(v0), c.inc)', (x) => core.swap_BANG_(core.atom(x), core.inc), arg(NUM(), 'number')),
+  () => { const p = genPrim(); return custom('c.deref(c.volatile_BANG_(v0))', (x) => core.deref(core.volatile_BANG_(x)), arg(p.v, p.t)); },
+  () => { const p = genPrim(); return custom('c.vreset_BANG_(c.volatile_BANG_(v0), v0)', (x) => core.vreset_BANG_(core.volatile_BANG_(x), x), arg(p.v, p.t)); },
+  () => { const p = genPrim(); return custom('c.deref(c.reduced(v0))', (x) => core.deref(core.reduced(x)), arg(p.v, p.t)); },
+  () => { const p = genPrim(); return custom('c.unreduced(c.reduced(v0))', (x) => core.unreduced(core.reduced(x)), arg(p.v, p.t)); },
+  () => { const p = genPrim(); return [pick(['unreduced', 'force', 'transient$', 'persistent_BANG_']), [arg(p.v, p.t)]]; },
+  () => { const o = genObj(); return ['with_meta', [arg(o.v, o.t), arg({ m: 1 })]]; },
+  () => { const o = genObj(); const p = genPrim(); return ['assoc_BANG_', [arg(o.v, o.t), arg(pick(KEYS)), arg(p.v)]]; },
+  () => { const a = genArr(); const p = genPrim(); return ['conj_BANG_', [arg(a.v, a.t), arg(p.v, p.t)]]; },
+  () => { const o = genObj(); if (!o.keys.length) return null; return ['dissoc_BANG_', [arg(o.v, o.t), arg(pick(o.keys))]]; },
+  () => ['disj_BANG_', [arg(new Set([1, 2]), 'Set<number>'), arg(pick([1, 3]))]],
+  () => { const a = genArr(); if (!a.v.length) return null; return ['pop_BANG_', [arg(a.v, a.t)]]; },
+];
 const nilable = (x) => (chance(0.3) ? { v: null, t: `${x.t} | null`, keys: x.keys } : x);
 const arg = (v, t) => ({ v, s: src(v), t });
 
@@ -151,28 +186,28 @@ const FIXED_OP = () => {
 const PREDS = [...GUARDS, ...FIXED.filter(([f, k]) => f.endsWith('_QMARK_') && k.length === 1 && k[0] === 'any').map(([f]) => f)];
 const GUARD_OP = () => ['guard:' + pick(PREDS), [arg(genAny(), ANY)]];
 const BASE_OP = () => pick(OPS)();
-const nextOp = () => (chance(0.4) ? FIXED_OP : chance(0.5) ? GUARD_OP : BASE_OP)();
+const nextOp = () => (chance(0.3) ? FIXED_OP : chance(0.3) ? GUARD_OP : chance(0.5) ? () => pick(B_OPS)() : BASE_OP)();
 
 const cases = [];
 const lines = [`import * as c from '../../src/squint/core.js';`, `function as<T>(x: T): T { return x; }`];
 while (cases.length < N) {
   const op = nextOp();
   if (!op) continue;
-  const [fn, args] = op;
+  const [fn, args, tmpl] = op;
   const guard = fn.startsWith('guard:') && fn.slice(6);
   let result;
-  try { result = core[guard || fn](...args.map((a) => a.v)); } catch { continue; }
+  try { result = (tmpl ? tmpl.run : core[guard || fn])(...args.map((a) => a.v)); } catch { continue; }
   const id = cases.length;
   // as<T>() keeps the declared type: a const of a union type narrows to its initial value
   const decls = args.flatMap((a, i) => (a.t ? [`const v${i} = as<${a.t}>(${a.s});`] : []));
-  const call = `c.${fn}(${args.map((a, i) => (a.t ? `v${i}` : a.s)).join(', ')})`;
+  const call = tmpl ? tmpl.call : `c.${fn}(${args.map((a, i) => (a.t ? `v${i}` : a.s)).join(', ')})`;
   const start = lines.length + 1;
   if (guard) {
     lines.push(`{ // case ${id}`, ...decls, `if (${result ? '' : '!'}c.${guard}(v0)) {`, `const ok: typeof v0 = ${args[0].s};`, '}', '}');
   } else {
     lines.push(`{ // case ${id}`, ...decls, `const r = ${call};`, `const ok: typeof r = ${src(result)};`, '}');
   }
-  cases.push({ id, start, end: lines.length, n: decls.length, fn, args, result });
+  cases.push({ id, start, end: lines.length, n: decls.length, fn, args, result, tmpl });
 }
 const file = join(dir, 'fuzz_cases.ts');
 writeFileSync(file, lines.join('\n') + '\n');
@@ -197,10 +232,11 @@ for (const f of found) counts[f.kind] = (counts[f.kind] ?? 0) + 1;
 console.log(`seed ${startSeed}, ${N} cases, ${found.length} errors`, counts);
 const shown = new Set();
 for (const f of found) {
-  const key = f.kind + f.k.fn + f.code;
+  const key = f.kind + (f.k.tmpl ? f.k.tmpl.call : f.k.fn) + f.code;
   if (shown.has(key)) continue;
   shown.add(key);
-  console.log(`\n[${kinds[f.kind]}] case ${f.k.id}: ${f.k.fn}(${f.k.args.map((a) => a.s).join(', ')}) => ${src(f.k.result)}`);
+  const shownCall = f.k.tmpl ? f.k.tmpl.call.replace(/v(\d+)/g, (_, i) => f.k.args[i].s) : `${f.k.fn}(${f.k.args.map((a) => a.s).join(', ')})`;
+  console.log(`\n[${kinds[f.kind]}] case ${f.k.id}: ${shownCall} => ${src(f.k.result)}`);
   console.log(`  types: ${f.k.args.map((a) => a.t ?? 'literal').join(', ')}`);
   console.log(`  ${f.code} ${f.msg}`);
 }

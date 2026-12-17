@@ -205,3 +205,95 @@ export function filter(pred: (x: any) => unknown): Transducer;
 export function filter<T, S extends T>(pred: (x: T) => x is S, xs: Seqable<T>): Iterable<S>;
 export function filter<T, K extends keyof T>(k: K, xs: Seqable<T>): Iterable<T>;
 export function filter<T>(pred: (x: T) => unknown, xs: Seqable<T>): Iterable<T>;
+
+type IsAny<T> = 0 extends 1 & T ? true : false;
+type Elem<C> = IsAny<C> extends true ? any
+  : C extends Nil ? never
+  : C extends Iterable<infer T> ? T
+  : C extends object ? [keyof C & string, C[keyof C]]
+  : never;
+
+export function vector<A extends unknown[]>(...xs: A): A[number][];
+export function array<A extends unknown[]>(...xs: A): A[number][];
+export function vec<C>(xs: C): Elem<C>[];
+export function to_array<C>(xs: C): Elem<C>[];
+export function list<A extends unknown[]>(...xs: A): A[number][];
+export function hash_set<A extends unknown[]>(...xs: A): Set<A[number]>;
+export function set<C>(xs: C): Set<Elem<C>>;
+export function hash_map(): {};
+export function hash_map<K extends PropertyKey, V>(k: K, v: V): { [P in K]: V };
+export function hash_map(...kvs: unknown[]): { [k: string]: any };
+export function array_map(): {};
+export function array_map<K extends PropertyKey, V>(k: K, v: V): { [P in K]: V };
+export function array_map(...kvs: unknown[]): { [k: string]: any };
+export function js_obj(...kvs: unknown[]): { [k: string]: any };
+export function range(end?: number): Iterable<number>;
+export function range(start: number, end: number, step?: number): Iterable<number>;
+export function repeat<T>(x: T): Iterable<T>;
+export function repeat<T>(n: number, x: T): Iterable<T>;
+export function repeatedly<T>(f: () => T): Iterable<T>;
+export function repeatedly<T>(n: number, f: () => T): Iterable<T>;
+export function iterate<T>(f: (x: T) => T, x: T): Iterable<T>;
+export function aclone<T>(xs: Iterable<T>): T[];
+export function alength(xs: { length: number }): number;
+
+export function conj(): never[];
+export function conj<C>(coll: C): C;
+export function conj<T, U>(coll: T[], ...xs: U[]): (T | U)[];
+export function conj<T, U>(coll: Set<T>, ...xs: U[]): Set<T | U>;
+export function conj<U>(coll: Nil, ...xs: U[]): U[];
+export function conj(coll: any, ...xs: any[]): any;
+export function cons<T, C>(x: T, coll: C): Iterable<T | Elem<C>>;
+type Empty<C> = IsAny<C> extends true ? any
+  : C extends readonly (infer T)[] ? T[]
+  : C extends Set<infer T> ? Set<T>
+  : C extends Map<infer K, infer V> ? Map<K, V>
+  : C extends Nil ? null
+  : C extends object ? Partial<C> | null
+  : null;
+export function empty<C>(coll: C): Empty<C>;
+
+declare const brand: unique symbol;
+export interface Atom<T> { readonly [brand]: ['atom', T] }
+export interface Volatile<T> { readonly [brand]: ['volatile', T] }
+export interface Delay<T> { readonly [brand]: ['delay', T] }
+export interface Reduced<T> { readonly [brand]: ['reduced', T] }
+type Derefable<T> = Atom<T> | Volatile<T> | Delay<T> | Reduced<T>;
+type Deref<R> = IsAny<R> extends true ? any : R extends Derefable<infer T> ? T : any;
+
+export function atom<T>(x: T, ...opts: unknown[]): Atom<T>;
+export function deref<R>(r: R): Deref<R>;
+// an Atom<T> takes and gives T, a custom IReset or ISwap type anything
+type AtomVal<A> = IsAny<A> extends true ? any : A extends Atom<infer T> ? T : any;
+export function reset_BANG_<A>(a: A, v: AtomVal<A>): AtomVal<A>;
+// f's result is not checked: TypeScript types an overloaded f such as assoc by its last signature
+export function swap_BANG_<A>(a: A, f: (x: AtomVal<A>, ...args: any[]) => unknown, ...args: unknown[]): AtomVal<A>;
+export function swap_vals_BANG_<A>(a: A, f: (x: AtomVal<A>, ...args: any[]) => unknown, ...args: unknown[]): [AtomVal<A>, AtomVal<A>];
+export function reset_vals_BANG_<A>(a: A, v: AtomVal<A>): [AtomVal<A>, AtomVal<A>];
+export function compare_and_set_BANG_<A>(a: A, oldv: AtomVal<A>, newv: AtomVal<A>): boolean;
+export function add_watch<A>(a: A, key: unknown, f: (key: any, ref: A, oldv: any, newv: any) => unknown): A;
+export function remove_watch<A>(a: A, key: unknown): A;
+export function volatile_BANG_<T>(x: T): Volatile<T>;
+export function vreset_BANG_<T>(v: Volatile<T>, x: T): T;
+export function force<X>(x: X): IsAny<X> extends true ? any : X extends Delay<infer T> ? T : X;
+export function reduced<T>(x: T): Reduced<T>;
+export function unreduced<X>(x: X): IsAny<X> extends true ? any : X extends Reduced<infer T> ? T : X;
+export function ensure_reduced<X>(x: X): IsAny<X> extends true ? any : X extends Reduced<any> ? X : Reduced<X>;
+
+export function meta(x: unknown): any;
+export function with_meta<T>(x: T, m: unknown): T;
+export function vary_meta<T>(x: T, f: (m: any, ...args: any[]) => unknown, ...args: unknown[]): T;
+
+export function transient$<T>(x: T): T;
+export function persistent_BANG_<T>(x: T): T;
+export function assoc_BANG_<K, V>(m: Map<K, V>, k: K, v: V): Map<K, V>;
+export function assoc_BANG_<T>(a: T[], i: number, v: T): T[];
+export function assoc_BANG_<T extends object, K extends PropertyKey, V>(m: T, k: K, v: V): Assoc<T, K, V>;
+export function assoc_BANG_(m: any, ...kvs: any[]): any;
+export function conj_BANG_<T, U>(coll: T[], ...xs: U[]): (T | U)[];
+export function conj_BANG_<T, U>(coll: Set<T>, ...xs: U[]): Set<T | U>;
+export function conj_BANG_(coll: any, ...xs: any[]): any;
+export function dissoc_BANG_<K, V>(m: Map<K, V>, ...ks: K[]): Map<K, V>;
+export function dissoc_BANG_<T extends object, K extends keyof T>(m: T, ...ks: K[]): Simplify<Omit<T, K>>;
+export function disj_BANG_<T>(s: Set<T>, ...xs: unknown[]): Set<T>;
+export function pop_BANG_<T>(v: T[]): T[];

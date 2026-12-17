@@ -73,3 +73,21 @@ expect<Equal<ReturnType<typeof reFind>, string | (string | undefined)[] | null>>
 function reFind() { return c.re_find(/a(b)?/, 'a'); }
 // @ts-expect-error inc takes a number
 c.inc('1');
+
+const counter = c.atom(0);
+expect<Equal<ReturnType<typeof swapInc>, number>>();
+function swapInc() { return c.swap_BANG_(counter, c.inc); }
+expect<Equal<ReturnType<typeof derefCounter>, number>>();
+function derefCounter() { return c.deref(counter); }
+expect<Equal<ReturnType<typeof derefAny>, any>>();
+function derefAny() { return c.deref(untyped); }
+// @ts-expect-error the atom holds a number
+c.reset_BANG_(counter, 'one');
+expect<Equal<ReturnType<typeof resetCustom>, any>>();
+function resetCustom() { return c.reset_BANG_(new (class RAtom {})(), 'one'); }
+expect<Equal<ReturnType<typeof conjMixed>, (number | string)[]>>();
+function conjMixed() { return c.conj([1], 'a'); }
+expect<Equal<ReturnType<typeof vecMap>, [string, number][]>>();
+function vecMap() { return c.vec(new Map([['a', 1]])); }
+expect<Equal<ReturnType<typeof vecAny>, any[]>>();
+function vecAny() { return c.vec(untyped); }
