@@ -1113,6 +1113,8 @@
                                          "")))))
                 ;; :as-alias only registers a compile-time alias (below); it must
                 ;; not emit any runtime import.
+                (when (and as-alias (string? original-libname) (not (:repl env)))
+                  (format "/** @import * as %s from '%s' */\n" (alias-munge as-alias) libname))
                 (when (and (not as) (not refer) (not as-alias))
                   (if (symbol? original-libname)
                     ;; symbol require without :as or :refer - generate namespace

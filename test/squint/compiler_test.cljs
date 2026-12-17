@@ -5174,7 +5174,11 @@ new Foo();")
       (is (not (str/includes? s "datastar")))))
   (testing "an :as-alias alias still resolves a namespaced keyword"
     (is (= "datastar/x"
-           (jsv! "(do (ns foo (:require [datastar :as-alias d])) ::d/x)")))))
+           (jsv! "(do (ns foo (:require [datastar :as-alias d])) ::d/x)"))))
+  (testing "a string :as-alias emits a JSDoc @import and no import"
+    (let [s (jss! "(ns foo (:require [\"./types.js\" :as-alias my-types]))" {:elide-imports false})]
+      (is (str/includes? s "/** @import * as my_types from './types.js' */"))
+      (is (not (re-find #"(?m)^import" s))))))
 
 (deftest require-global-test
   (testing ":require-global binds a global to a const, no import"
