@@ -92,7 +92,7 @@
 (defn insert-this [method-bodies]
   (if (vector? (first method-bodies))
     ;; a recur in a method rebinds only the params after this
-    (list* (vary-meta (first method-bodies) assoc :squint.compiler/method true)
+    (list* (vary-meta (first method-bodies) assoc :squint.compiler/method true :squint.compiler/this true)
            (with-meta (list 'js* "const self__ = this;")
              {:context :statement})
            (rest method-bodies))
@@ -105,7 +105,7 @@
   [method-bodies]
   (if (vector? (first method-bodies))
     (let [[[this-sym & params :as sig] & body] method-bodies]
-      (list (with-meta (vec params) (meta sig))
+      (list (with-meta (vec params) (assoc (meta sig) :squint.compiler/this true))
             (with-meta (list 'js* "const self__ = this;")
               {:context :statement})
             `(let [~this-sym (~'js* "self__")] ~@body)))

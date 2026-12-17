@@ -958,7 +958,8 @@
         ;; set!/binding can mutate it across ESM modules; references read .value.
         ;; Cherry boxes user dynvars the same way.
         init (if (dynamic-name? name)
-               (ast/raw "({val: " init "})")
+               (ast/raw (when (nil? expr) "/** @type {{val: any}} */ ")
+                        "({val: " init "})")
                init)]
     (ast/raw
      (ast/node {:type :variable-declaration
@@ -1593,6 +1594,7 @@
         single-expr-arrow? (and arrow? (= 1 (count body)))
         method? (:squint.compiler/method (meta sig))
         ret-type (:ts/type (meta sig))
+        this? (:squint.compiler/this (meta sig))
         param-types (mapv #(:ts/type (meta %)) sig)
         [env sig] (->sig env sig)
         recur-targets (if method?
@@ -1612,7 +1614,11 @@
                    (ast/raw "while(true){\n" body "\nbreak;}")
                    body)]
         (ast/node {:type (if arrow? :arrow-function-expression :function-expression)
-                   :jsdoc (when ret-type (str "/** @returns {" (ts-type ret-type) "} */ "))
+                   :jsdoc (when (or this? ret-type)
+                            (str "/** "
+                                 (when this? "@this {any} ")
+                                 (when ret-type (str "@returns {" (ts-type ret-type) "} "))
+                                 "*/ "))
                    :params (mapv (fn [x t]
                                    (let [x (if (map? x)
                                              (destructured-map env x)
