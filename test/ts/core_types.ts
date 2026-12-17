@@ -45,6 +45,9 @@ function mergeOpt() { return c.merge({ a: 1 }, { b: true } as { a?: string; b: b
 
 expect<Equal<ReturnType<typeof firstXs>, string | number | undefined>>();
 function firstXs() { return c.first(xs); }
+declare const untyped: any;
+expect<Equal<ReturnType<typeof firstAny>, any>>();
+function firstAny() { return c.first(untyped); }
 expect<Equal<ReturnType<typeof mapNames>, Iterable<string>>>();
 function mapNames() { return c.map((u: User) => u.name, [user]); }
 expect<Equal<ReturnType<typeof mapKw>, Iterable<string | undefined>>>();

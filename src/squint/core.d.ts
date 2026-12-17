@@ -60,8 +60,12 @@ export function merge<A extends object, B extends object>(a: A, b: B): Merge<A, 
 export function merge<A extends object, B extends object, C extends object>(a: A, b: B, c: C): Merge<Merge<A, B>, C>;
 export function merge(...ms: any[]): any;
 
-export function first<T>(xs: Seqable<T>): T | undefined;
-export function first<T extends object>(m: T): [keyof T & string, T[keyof T]] | undefined;
+type First<C> = 0 extends 1 & C ? any
+  : C extends Nil ? undefined
+  : C extends Iterable<infer T> ? T | undefined
+  : C extends object ? [keyof C & string, C[keyof C]] | undefined
+  : never;
+export function first<C>(xs: C): First<C>;
 
 export function map(f: (...args: any[]) => any): Transducer;
 export function map<T, K extends keyof T>(k: K, xs: Seqable<T>): Iterable<T[K] | undefined>;
