@@ -5,6 +5,7 @@
 ## Unreleased
 
 - [#1127](https://github.com/squint-cljs/squint/issues/1127): add `sequence`
+- Add `halt-when`
 
 ## 0.16.219
 

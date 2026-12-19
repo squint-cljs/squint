@@ -1063,6 +1063,20 @@
   (testing "eduction prints as a seq"
     (is (= "(2, 3)" (jsv! "(pr-str (eduction (map inc) [1 2]))")))))
 
+(deftest halt-when-test
+  (testing "halt-when returns the halting input from transduce"
+    (is (= 5 (jsv! "(into [] (halt-when odd?) [2 4 5 6])")))
+    (is (= 5 (jsv! "(transduce (halt-when odd?) conj [] [2 4 5 6])"))))
+  (testing "halt-when with retf returns retf of the completed result and the input"
+    (is (eq [2 4 5] (jsv! "(into [] (halt-when odd? (fn [acc x] (conj acc x))) [2 4 5 6])"))))
+  (testing "halt-when without a halting input returns the result"
+    (is (eq [2 4] (jsv! "(into [] (halt-when odd?) [2 4])"))))
+  (testing "halt-when halts on a nil input"
+    (is (nil? (jsv! "(into [] (halt-when nil?) [1 nil 2])"))))
+  (testing "halt-when in sequence and eduction drops the halting input"
+    (is (eq [2 4] (jsv! "(vec (sequence (halt-when odd?) [2 4 5 6]))")))
+    (is (eq [2 4] (jsv! "(vec (eduction (halt-when odd?) [2 4 5 6]))")))))
+
 (deftest sequence-test
   (testing "sequence of a coll returns a seq or the empty list"
     (is (eq [1 2] (jsv! "(vec (sequence [1 2]))")))
