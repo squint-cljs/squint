@@ -4189,6 +4189,27 @@ export function eduction(...args) {
   return new Eduction(comp(...args), coll);
 }
 
+const HALT = /* @__PURE__ */ Symbol('halt');
+
+export function halt_when(pred, retf) {
+  pred = __toFn(pred);
+  retf = __toFn(retf);
+  return (rf) =>
+    function (result, input) {
+      switch (arguments.length) {
+        case 0:
+          return rf();
+        case 1:
+          return result?.[HALT] === true ? result.value : rf(result);
+        default:
+          if (truth_(pred(input))) {
+            return reduced({ [HALT]: true, value: retf ? retf(rf(result), input) : input });
+          }
+          return rf(result, input);
+      }
+    };
+}
+
 export function sequence(...args) {
   if (args.length === 1) {
     const coll = args[0];

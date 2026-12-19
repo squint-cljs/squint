@@ -197,6 +197,7 @@
   get_in
   get_validator
   group_by
+  halt_when
   hash
   hash_map
   hash_ordered_coll
