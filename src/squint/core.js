@@ -4140,37 +4140,45 @@ class Eduction {
     this[EDUCTION] = true;
   }
   [Symbol.iterator]() {
-    return xformSteps(this.xform, this.coll, []);
+    return xformSteps(this.xform, this.coll);
   }
 }
 
-function* xformSteps(xform, coll, colls) {
-  const buf = [];
-  const rf = xform(function (acc, x) {
+function xformStep(xform, buf) {
+  return xform(function (acc, x) {
     if (arguments.length === 2) buf.push(x);
     return acc;
   });
-  if (colls.length === 0) {
-    for (const x of iterable(coll)) {
-      const ret = rf(null, x);
-      for (let i = 0; i < buf.length; i++) yield buf[i];
-      buf.length = 0;
-      if (ret instanceof Reduced) break;
+}
+
+function* xformSteps(xform, coll) {
+  const buf = [];
+  const rf = xformStep(xform, buf);
+  for (const x of iterable(coll)) {
+    const ret = rf(null, x);
+    for (let i = 0; i < buf.length; i++) yield buf[i];
+    buf.length = 0;
+    if (ret instanceof Reduced) break;
+  }
+  rf(null);
+  yield* buf;
+}
+
+function* xformStepsN(xform, colls) {
+  const buf = [];
+  const rf = xformStep(xform, buf);
+  const its = colls.map((c) => es6_iterator(iterable(c)));
+  outer: for (;;) {
+    const xs = [];
+    for (const it of its) {
+      const r = it.next();
+      if (r.done) break outer;
+      xs.push(r.value);
     }
-  } else {
-    const its = [coll, ...colls].map((c) => es6_iterator(iterable(c)));
-    outer: for (;;) {
-      const xs = [];
-      for (const it of its) {
-        const r = it.next();
-        if (r.done) break outer;
-        xs.push(r.value);
-      }
-      const ret = rf(null, ...xs);
-      for (let i = 0; i < buf.length; i++) yield buf[i];
-      buf.length = 0;
-      if (ret instanceof Reduced) break;
-    }
+    const ret = rf(null, ...xs);
+    for (let i = 0; i < buf.length; i++) yield buf[i];
+    buf.length = 0;
+    if (ret instanceof Reduced) break;
   }
   rf(null);
   yield* buf;
@@ -4187,8 +4195,9 @@ export function sequence(...args) {
     if (coll?.[TYPE_TAG] === LAZY_ITERABLE_TYPE || list_QMARK_(coll)) return coll;
     return seq(coll) ?? list();
   }
-  const [xform, coll, ...colls] = args;
-  return lazy(() => xformSteps(xform, coll, colls));
+  const [xform, ...colls] = args;
+  if (colls.length === 1) return lazy(() => xformSteps(xform, colls[0]));
+  return lazy(() => xformStepsN(xform, colls));
 }
 
 export function zipmap(keys, vals) {
