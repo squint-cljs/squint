@@ -4160,6 +4160,37 @@ export function eduction(...args) {
   return new Eduction(comp(...args), coll);
 }
 
+export function sequence(...args) {
+  if (args.length === 1) {
+    const coll = args[0];
+    if (coll?.[TYPE_TAG] === LAZY_ITERABLE_TYPE || list_QMARK_(coll)) return coll;
+    return seq(coll) ?? list();
+  }
+  const [xform, ...colls] = args;
+  return lazy(function* () {
+    const buf = [];
+    const rf = xform((...args) => {
+      if (args.length === 2) buf.push(args[1]);
+      return args[0];
+    });
+    const its = colls.map((c) => es6_iterator(iterable(c)));
+    for (;;) {
+      const xs = [];
+      for (const it of its) {
+        const r = it.next();
+        if (r.done) break;
+        xs.push(r.value);
+      }
+      if (xs.length < its.length) break;
+      const ret = rf(null, ...xs);
+      yield* buf.splice(0);
+      if (ret instanceof Reduced) break;
+    }
+    rf(null);
+    yield* buf.splice(0);
+  });
+}
+
 export function zipmap(keys, vals) {
   const res = {};
   const keyIterator = iterable(keys)[Symbol.iterator]();

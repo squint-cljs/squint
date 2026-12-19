@@ -339,6 +339,7 @@
   seq_QMARK_
   seq_to_map_for_destructuring
   seqable_QMARK_
+  sequence
   sequential_QMARK_
   set
   set_QMARK_

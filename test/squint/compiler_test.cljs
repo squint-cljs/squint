@@ -1063,6 +1063,27 @@
   (testing "eduction prints as a seq"
     (is (= "(2, 3)" (jsv! "(pr-str (eduction (map inc) [1 2]))")))))
 
+(deftest sequence-test
+  (testing "sequence of a coll returns a seq or the empty list"
+    (is (eq [1 2] (jsv! "(vec (sequence [1 2]))")))
+    (is (= "()" (jsv! "(pr-str (sequence nil))")))
+    (is (= "()" (jsv! "(pr-str (sequence []))")))
+    (is (eq [["a" 1]] (jsv! "(vec (sequence {:a 1}))")))
+    (is (eq ["a" "b"] (jsv! "(vec (sequence \"ab\"))")))
+    (is (true? (jsv! "(let [s (map inc [1])] (identical? s (sequence s)))"))))
+  (testing "sequence applies an xform"
+    (is (eq [3 5] (jsv! "(vec (sequence (comp (map inc) (filter odd?)) [1 2 3 4 5]))")))
+    (is (= "()" (jsv! "(pr-str (sequence (filter odd?) [2 4]))"))))
+  (testing "sequence with several colls stops at the shortest"
+    (is (eq [11 22] (jsv! "(vec (sequence (map +) [1 2 3] [10 20]))"))))
+  (testing "sequence is lazy and stops early on reduced"
+    (is (eq [1 2 3] (jsv! "(vec (take 3 (sequence (map inc) (range))))")))
+    (is (eq [0 1] (jsv! "(vec (sequence (take 2) (range)))"))))
+  (testing "sequence flushes stateful xforms"
+    (is (eq [[1 2] [3]] (jsv! "(vec (sequence (partition-all 2) [1 2 3]))"))))
+  (testing "sequence realizes its xform once"
+    (is (= 2 (jsv! "(let [n (atom 0) s (sequence (map #(do (swap! n inc) %)) [1 2])] (vec s) (vec s) @n)")))))
+
 (deftest set-test
   (is (eq (js/Set. #js [1 2 3]) (jsv! #{1 2 3})))
   (is (eq (js/Set. [1 2 3]) (jsv! '(set [1 2 3]))))

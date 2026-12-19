@@ -2,6 +2,10 @@
 
 [Squint](https://github.com/squint-cljs/squint): Light-weight ClojureScript dialect
 
+## Unreleased
+
+- Add `sequence`
+
 ## 0.16.219
 
 - a macro's `&env` contains the locals in scope under `:locals`, keyed by symbol
