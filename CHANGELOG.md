@@ -4,7 +4,7 @@
 
 ## Unreleased
 
-- Add `sequence`
+- [#1127](https://github.com/squint-cljs/squint/issues/1127): add `sequence`
 
 ## 0.16.219
 
