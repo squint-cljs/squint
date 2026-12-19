@@ -4139,25 +4139,65 @@ class Eduction {
     this.coll = coll;
     this[EDUCTION] = true;
   }
-  *[Symbol.iterator]() {
-    const buf = [];
-    const rf = this.xform((...args) => {
-      if (args.length === 2) buf.push(args[1]);
-      return args[0];
-    });
-    for (const x of iterable(this.coll)) {
-      const ret = rf(null, x);
-      yield* buf.splice(0);
-      if (ret instanceof Reduced) break;
-    }
-    rf(null);
-    yield* buf.splice(0);
+  [Symbol.iterator]() {
+    return xformSteps(this.xform, this.coll);
   }
+}
+
+function xformStep(xform, buf) {
+  return xform(function (acc, x) {
+    if (arguments.length === 2) buf.push(x);
+    return acc;
+  });
+}
+
+function* xformSteps(xform, coll) {
+  const buf = [];
+  const rf = xformStep(xform, buf);
+  for (const x of iterable(coll)) {
+    const ret = rf(null, x);
+    for (let i = 0; i < buf.length; i++) yield buf[i];
+    buf.length = 0;
+    if (ret instanceof Reduced) break;
+  }
+  rf(null);
+  yield* buf;
+}
+
+function* xformStepsN(xform, colls) {
+  const buf = [];
+  const rf = xformStep(xform, buf);
+  const its = colls.map((c) => es6_iterator(iterable(c)));
+  outer: for (;;) {
+    const xs = [];
+    for (const it of its) {
+      const r = it.next();
+      if (r.done) break outer;
+      xs.push(r.value);
+    }
+    const ret = rf(null, ...xs);
+    for (let i = 0; i < buf.length; i++) yield buf[i];
+    buf.length = 0;
+    if (ret instanceof Reduced) break;
+  }
+  rf(null);
+  yield* buf;
 }
 
 export function eduction(...args) {
   const coll = args.pop();
   return new Eduction(comp(...args), coll);
+}
+
+export function sequence(...args) {
+  if (args.length === 1) {
+    const coll = args[0];
+    if (coll?.[TYPE_TAG] === LAZY_ITERABLE_TYPE || list_QMARK_(coll)) return coll;
+    return seq(coll) ?? list();
+  }
+  const [xform, ...colls] = args;
+  if (colls.length === 1) return lazy(() => xformSteps(xform, colls[0]));
+  return lazy(() => xformStepsN(xform, colls));
 }
 
 export function zipmap(keys, vals) {
