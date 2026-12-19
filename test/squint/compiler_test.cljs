@@ -1068,7 +1068,8 @@
     (is (= 5 (jsv! "(into [] (halt-when odd?) [2 4 5 6])")))
     (is (= 5 (jsv! "(transduce (halt-when odd?) conj [] [2 4 5 6])"))))
   (testing "halt-when with retf returns retf of the completed result and the input"
-    (is (eq [2 4 5] (jsv! "(into [] (halt-when odd? (fn [acc x] (conj acc x))) [2 4 5 6])"))))
+    (is (eq [2 4 5] (jsv! "(into [] (halt-when odd? (fn [acc x] (conj acc x))) [2 4 5 6])")))
+    (is (= 3 (jsv! "(transduce (halt-when odd? :foo) conj [] [2 3])"))))
   (testing "halt-when without a halting input returns the result"
     (is (eq [2 4] (jsv! "(into [] (halt-when odd?) [2 4])"))))
   (testing "halt-when halts on a nil input"

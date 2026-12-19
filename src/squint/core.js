@@ -4193,6 +4193,7 @@ const HALT = /* @__PURE__ */ Symbol('halt');
 
 export function halt_when(pred, retf) {
   pred = __toFn(pred);
+  retf = __toFn(retf);
   return (rf) =>
     function (result, input) {
       switch (arguments.length) {
