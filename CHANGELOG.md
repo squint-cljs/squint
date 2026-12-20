@@ -6,6 +6,8 @@
 
 - [#1127](https://github.com/squint-cljs/squint/issues/1127): add `sequence`
 - Add `halt-when`
+- REPL: print the error message of a failed evaluation instead of `#<Error>`
+- Fix socket REPL crash on the first evaluation
 
 ## 0.16.219
 

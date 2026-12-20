@@ -75,11 +75,16 @@
                 (-> (rp/pr-str-repl val)
                     (.then (fn [s]
                              (if socket
-                               (.write socket s "\n")
+                               (.write socket (str s "\n"))
                                (js/console.log s))
                              (eval-next socket rl)))))))
      (.catch (fn [err]
-               (squint/println err)
+               (let [s (if (instance? js/Error err)
+                         (str err)
+                         (squint/pr_str err))]
+                 (if socket
+                   (.write socket (str s "\n"))
+                   (js/console.error s)))
                (continue rl socket))))))
 
 (defn eval-next [socket rl]
