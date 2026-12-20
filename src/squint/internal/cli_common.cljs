@@ -129,15 +129,38 @@
                         (fs/rmSync dir #js {:force true :recursive true}))))))))
 
 (defn run-file [{:keys [compile-file resolve-ns] :as dialect} opts file]
-  (-> (compile-file (assoc opts :in-file file :resolve-ns (fn [x]
-                                                            (resolve-ns opts file x))))
-      (.catch (fn [err] (print-compile-error dialect file err) (cli/*exit-fn* {:exit 1})))
-      (.then (fn [{:keys [out-file]}]
-               (when out-file
-                 (let [path (if (path/isAbsolute out-file) out-file
-                                (path/resolve (js/process.cwd) out-file))
-                       path (str (url/pathToFileURL path))]
-                   (esm/dynamic-import path)))))))
+  (let [seen (atom #{(path/resolve file)})
+        compile-tree
+        (fn compile-tree [f parent]
+          (let [required (atom [])]
+            (-> (compile-file (assoc opts :in-file f
+                                     :resolve-ns (fn [x]
+                                                   (when-let [src (utils/resolve-file x (:paths opts))]
+                                                     (when-not (contains? @seen src)
+                                                       (swap! seen conj src)
+                                                       (swap! required conj src)))
+                                                   (resolve-ns opts f x))))
+                (.then (fn [ret]
+                         (-> (reduce (fn [prev src]
+                                       (.then prev (fn [] (compile-tree src f))))
+                                     (js/Promise.resolve nil)
+                                     @required)
+                             (.then (fn [] ret)))))
+                (.catch (fn [err]
+                          (when-not (::reported (ex-data err))
+                            (if (and parent (not (:file (ex-data err))))
+                              (print-compile-error dialect parent
+                                                   (ex-info (.-message ^js err) (assoc (ex-data err) :file f)))
+                              (print-compile-error dialect f err)))
+                          (throw (ex-info (.-message ^js err) {::reported true})))))))]
+    (-> (compile-tree file nil)
+        (.catch (fn [_] (cli/*exit-fn* {:exit 1})))
+        (.then (fn [{:keys [out-file]}]
+                 (when out-file
+                   (let [path (if (path/isAbsolute out-file) out-file
+                                  (path/resolve (js/process.cwd) out-file))
+                         path (str (url/pathToFileURL path))]
+                     (esm/dynamic-import path))))))))
 
 (defn watch [{:keys [log-prefix] :as dialect} opts]
   (let [paths (:paths opts)

@@ -242,6 +242,39 @@
     (is (= 1 exit))
     (is (str/includes? (str out err) "Conflicting data reader mapping for tag my/tag"))))
 
+(deftest run-compiles-required-namespaces-test
+  (squint-edn {:paths ["src"]})
+  (spit-src "src/app/main.cljs" "(ns app.main (:require [app.util :as u]))\n(prn (u/f 1))")
+  (spit-src "src/app/util.cljs" "(ns app.util (:require [app.helper :as h]))\n(defn f [x] (h/g x))")
+  (spit-src "src/app/helper.cljs" "(ns app.helper)\n(defn g [x] (inc x))")
+  (let [{:keys [exit out err]} (squint "run" "src/app/main.cljs")]
+    (is (zero? exit) err)
+    (is (= "2\n" out)))
+  (spit-src "src/app/helper.cljs" "(ns app.helper)\n(defn g [x] (+ x 10))")
+  (let [{:keys [exit out err]} (squint "run" "src/app/main.cljs")]
+    (is (zero? exit) err)
+    (is (= "11\n" out))))
+
+(deftest run-skips-as-alias-namespaces-test
+  (squint-edn {:paths ["src"]})
+  (spit-src "src/app/main.cljs" "(ns app.main (:require [app.bad :as-alias bad]))\n(prn ::bad/x)")
+  (spit-src "src/app/bad.cljs" "(ns app.bad)\n(defn f [)\n")
+  (let [{:keys [exit out err]} (squint "run" "src/app/main.cljs")]
+    (is (zero? exit) err)
+    (is (= "\"app.bad/x\"\n" out))
+    (is (not (fs/exists? (fs/file test-dir "app/bad.mjs"))))))
+
+(deftest run-reports-compile-error-in-required-namespace-test
+  (squint-edn {:paths ["src"]})
+  (spit-src "src/app/main.cljs" "(ns app.main (:require [app.util :as u]))\n(prn (u/f 1))")
+  (spit-src "src/app/util.cljs" "(ns app.util (:require [app.helper :as h]))\n(defn f [x] (h/g x))")
+  (spit-src "src/app/helper.cljs" "(ns app.helper)\n(defn g [)\n")
+  (let [{:keys [exit out err]} (squint "run" "src/app/main.cljs")]
+    (is (= 1 exit))
+    (is (re-find #"Error while compiling .*util\.cljs \(loading .*helper\.cljs:2:\d+\)" err))
+    (is (= 1 (count (re-seq #"Error while compiling" err))))
+    (is (= "" out))))
+
 (defn run-tests [_]
   (let [{:keys [fail error]}
         (t/run-tests 'node-cli-tests)]
