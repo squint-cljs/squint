@@ -84,7 +84,7 @@
                          (squint/pr_str err))]
                  (if socket
                    (.write socket (str s "\n"))
-                   (js/console.error s)))
+                   (js/console.log s)))
                (continue rl socket))))))
 
 (defn eval-next [socket rl]

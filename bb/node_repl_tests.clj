@@ -52,6 +52,11 @@
     (is (str/includes? out "SyntaxError"))
     (is (str/includes? out "still-alive"))))
 
+(deftest eval-error-message-test
+  (let [out (:out (repl "(foo-bar 1)\n(throw {:a 1})"))]
+    (is (str/includes? out "ReferenceError: foo_bar is not defined"))
+    (is (str/includes? out "{:a 1}"))))
+
 (deftest repl-namespace-global-test
   (is (str/includes? (:out (repl "(ns foo.bar) (def x 1) (ns other.ns) (= 1 foo.bar/x)")) "true")))
 
