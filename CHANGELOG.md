@@ -8,6 +8,7 @@
 - Add `halt-when`
 - REPL: print the error message of a failed evaluation instead of `#<Error>`
 - Fix socket REPL crash on the first evaluation
+- Compile the local namespaces a file requires in `squint run`
 
 ## 0.16.219
 
