@@ -2,7 +2,7 @@
 
 [Squint](https://github.com/squint-cljs/squint): Light-weight ClojureScript dialect
 
-## Unreleased
+## 0.16.220
 
 - [#1127](https://github.com/squint-cljs/squint/issues/1127): add `sequence`
 - Add `halt-when`
