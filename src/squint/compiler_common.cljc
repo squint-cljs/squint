@@ -1088,7 +1088,9 @@
     (register-core-ns-alias! env (or as as-alias) libname)
     (let [env (expr-env env)
           original-libname libname
-          libname (resolve-ns env libname)
+          libname (if (and as-alias (not as) (not refer))
+                    libname
+                    (resolve-ns env libname))
           [libname suffix] (str/split (if (string? libname) libname (str libname)) #"\$" 2)
           default? (= "default" suffix) ;; we only support a default suffix for now anyway
           as (when as (munge as))
