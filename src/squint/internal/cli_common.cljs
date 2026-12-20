@@ -131,7 +131,7 @@
 (defn run-file [{:keys [compile-file resolve-ns] :as dialect} opts file]
   (let [seen (atom #{(path/resolve file)})
         compile-tree
-        (fn compile-tree [f]
+        (fn compile-tree [f parent]
           (let [required (atom [])]
             (-> (compile-file (assoc opts :in-file f
                                      :resolve-ns (fn [x]
@@ -142,15 +142,18 @@
                                                    (resolve-ns opts f x))))
                 (.then (fn [ret]
                          (-> (reduce (fn [prev src]
-                                       (.then prev (fn [] (compile-tree src))))
+                                       (.then prev (fn [] (compile-tree src f))))
                                      (js/Promise.resolve nil)
                                      @required)
                              (.then (fn [] ret)))))
                 (.catch (fn [err]
                           (when-not (::reported (ex-data err))
-                            (print-compile-error dialect f err))
+                            (if (and parent (not (:file (ex-data err))))
+                              (print-compile-error dialect parent
+                                                   (ex-info (.-message ^js err) (assoc (ex-data err) :file f)))
+                              (print-compile-error dialect f err)))
                           (throw (ex-info (.-message ^js err) {::reported true})))))))]
-    (-> (compile-tree file)
+    (-> (compile-tree file nil)
         (.catch (fn [_] (cli/*exit-fn* {:exit 1})))
         (.then (fn [{:keys [out-file]}]
                  (when out-file
