@@ -47,6 +47,16 @@ true
 
 Run `npx squint --help` to see all command line options.
 
+### Agent skills
+
+Install the [squint skill](https://github.com/squint-cljs/squint-skills) to help
+coding agents write squint. In Claude Code:
+
+```text
+/plugin marketplace add squint-cljs/squint-skills
+/plugin install squint@squint
+```
+
 ## Why Squint
 
 Squint lets you write CLJS syntax but emits small JS output, while still having
