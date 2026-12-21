@@ -47,16 +47,6 @@ true
 
 Run `npx squint --help` to see all command line options.
 
-### Agent skills
-
-Install the [squint skill](https://github.com/squint-cljs/squint-skills) to help
-coding agents write squint. In Claude Code:
-
-```text
-/plugin marketplace add squint-cljs/squint-skills
-/plugin install squint@squint
-```
-
 ## Why Squint
 
 Squint lets you write CLJS syntax but emits small JS output, while still having
@@ -617,6 +607,16 @@ The playground shows `#app` in a resizable frame, either above the editor or in 
 - [Idiomorph](https://squint-cljs.github.io/squint/?example=idiomorph)
 - [Eucalypt](https://squint-cljs.github.io/squint/?example=eucalypt), a Reagent-without-React clone in squint
 
+
+## Agent skills
+
+Install the [squint skill](https://github.com/squint-cljs/squint-skills) to help
+coding agents write squint. In Claude Code:
+
+```text
+/plugin marketplace add squint-cljs/squint-skills
+/plugin install squint@squint
+```
 
 ## Developing Squint
 
