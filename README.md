@@ -49,8 +49,9 @@ Run `npx squint --help` to see all command line options.
 
 ### Agent skills
 
-Install the [squint skill](https://github.com/squint-cljs/squint-skills) to tell
-coding agents where squint differs from ClojureScript. In Claude Code:
+Install the [squint skill](https://github.com/squint-cljs/squint-skills) to give
+coding agents the squint docs, the ClojureScript idioms that fail in squint and
+how to compile squint on the JVM. In Claude Code:
 
 ```text
 /plugin marketplace add squint-cljs/squint-skills
