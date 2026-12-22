@@ -1,0 +1,24 @@
+type Nil = null | undefined;
+
+export function blank_QMARK_(s: unknown): boolean;
+export function escape(s: string, cmap: object | Nil): string;
+export function join(coll: string | object | Nil): string;
+export function join(sep: string, coll: string | object | Nil): string;
+export function trim(s: string): string;
+export function triml(s: string): string;
+export function trimr(s: string): string;
+export function split(s: string, re: string | RegExp, limit?: number | Nil): string[];
+export function split_lines(s: string): string[];
+export function starts_with_QMARK_(s: string, substr: string): boolean;
+export function ends_with_QMARK_(s: string, substr: string): boolean;
+export function includes_QMARK_(s: string, substr: string): boolean;
+export function replace(s: string, match: string, replacement: string | ((match: string) => string)): string;
+export function replace(s: string, match: RegExp, replacement: string | ((match: any) => string)): string;
+export function replace_first(s: string, match: string, replacement: string | ((match: string) => string)): string;
+export function replace_first(s: string, match: RegExp, replacement: string | ((match: any) => string)): string;
+export function index_of(s: string, value: string, from?: number): number | null;
+export function last_index_of(s: string, value: string, from?: number): number | null;
+export function lower_case(s: string): string;
+export function upper_case(s: string): string;
+export function capitalize(s: string): string;
+export function reverse(s: string): string;

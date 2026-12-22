@@ -31,7 +31,8 @@
                      (json/parse-string core-vars))]
     (spit "resources/squint/core.edn" (with-out-str
                                         ((requiring-resolve 'clojure.pprint/pprint)
-                                         parsed)))))
+                                         parsed))))
+  (shell "node test/ts/gen_untyped.js"))
 
 (def ^:private lib-modules
   ;; mirrors library-imports in compiler_common for the :squint target
