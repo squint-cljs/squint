@@ -122,8 +122,6 @@ when the code changes.
 ## Limitations
 
 - A `:ts` type on a `let` binding is ignored.
-- In strict mode, a function with rest params reports TS7053 in the compiled
-  code. An untyped rest param also reports TS7006.
 - Part of `squint.core` is typed as `any`, as are the other built-in namespaces
   except `clojure.string`.
 - The `tsc` command reports positions in the compiled file. To print positions

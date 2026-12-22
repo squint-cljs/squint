@@ -94,7 +94,9 @@
     `(cljs.core/js* "/* @__PURE__ */ ~{}"
        (let [~(vary-meta name assoc :mutable true) nil
              ~@impl-binds]
-         (set! ~name (cljs.core/js* "/** @type {(this: any, ...args: any[]) => any} */ (~{})"
+         (set! ~name (cljs.core/js* ~(if variadic
+                                        "/** @type {((this: any, ...args: any[]) => any) & {squint$lang$variadic?: any}} */ (~{})"
+                                        "/** @type {(this: any, ...args: any[]) => any} */ (~{})")
                        (fn [~(symbol (str "..." args-sym))]
                          (cljs.core/this-as ~this-sym
                            (case (.-length ~args-sym)
@@ -131,9 +133,9 @@
     ;; body/yields); the facade is a plain fn returning impl's result.
     `(cljs.core/js* "/* @__PURE__ */ ~{}"
        (let [~impl ~(with-meta `(fn [~@fixed ~rest-target] ~@body) fmeta)
-             ~name (cljs.core/js* ~(str "/** @type {(this: any, "
+             ~name (cljs.core/js* ~(str "/** @type {((this: any, "
                                         (apply str (map #(str "p" % ": any, ") (range (count fixed))))
-                                        "...rest: any[]) => any} */ (~{})")
+                                        "...rest: any[]) => any) & {squint$lang$variadic?: any}} */ (~{})")
                      (fn [~@fixed-syms ~(symbol (str "..." rest-sym))]
                        (cljs.core/this-as self#
                          (.call ~impl self# ~@fixed-syms

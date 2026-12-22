@@ -5249,6 +5249,10 @@ new Foo();")
   (testing ":ts on a dynamic var types the value in the box"
     (is (str/includes? (jss! "(def ^:dynamic ^{:ts \"number | null\"} *x* nil)")
                        "/** @type {{val: number | null}} */\nvar _STAR_x_STAR_ = ({val: null})")))
+  (testing "a function with rest params declares squint$lang$variadic in its type"
+    (doseq [src ["(defn f [x & xs] xs)"
+                 "(defn f ([x] x) ([x & xs] xs))"]]
+      (is (str/includes? (jss! src) "=> any) & {squint$lang$variadic?: any}} */") src)))
   (testing "a :ts value other than a string emits no type"
     (is (not (str/includes? (jss! "(def ^{:ts :number} x 1)") "@type"))))
   (testing "a typed var keeps its value"
