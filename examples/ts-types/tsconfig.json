@@ -6,8 +6,7 @@
     "strict": true,
     "target": "es2022",
     "module": "esnext",
-    "moduleResolution": "bundler",
-    "paths": {"squint-cljs/core.js": ["../../src/squint/core.d.ts"]}
+    "moduleResolution": "bundler"
   },
   "include": ["demo.mjs"]
 }
