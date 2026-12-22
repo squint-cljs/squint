@@ -513,6 +513,17 @@ See [examples/source-maps](examples/source-maps) for an example.
 To build a source map for JavaScript compiled in memory, see
 [doc/source-maps.md](doc/source-maps.md).
 
+## TypeScript
+
+To type check squint code with TypeScript, add types as `:ts` metadata:
+
+```clojure
+(defn greet ^{:ts "string"} [^{:ts "{name: string}"} user]
+  (str "Hello " (:name user)))
+```
+
+See [doc/typescript.md](doc/typescript.md).
+
 ## Svelte
 
 A svelte pre-processor for squint can be found [here](https://github.com/jruz/svelte-preprocess-cljs).
