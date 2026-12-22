@@ -5231,6 +5231,29 @@ new Foo();")
            (squint/compile-string "(defn x [] (h (+ (f 1) (let [z 1] z)) (let [q 1] q)))"
                                   {:elide-exports true :elide-imports true})))))
 
+(deftest ts-type-test
+  (testing ":ts on a param and an arg vector emits @type and @returns"
+    (is (str/includes? (jss! "(defn f ^{:ts \"string\"} [^{:ts \"number\"} x] (str x))")
+                       "var f = /** @returns {string} */ function (/** @type {number} */ x)")))
+  (testing ":ts on a var name emits @type before the var"
+    (doseq [src ["(def ^{:ts \"number\"} x 1)"
+                 "(def ^{:ts \"number\"} x \"docstring\" 1)"
+                 "(defonce ^{:ts \"number\"} x 1)"]]
+      (is (str/includes? (jss! src) "/** @type {number} */\nvar x = 1") src)))
+  (testing ":ts in a defn attr-map types the function"
+    (doseq [src ["(defn f {:ts \"(x: number) => number\"} [x] x)"
+                 "(defn f \"docstring\" {:ts \"(x: number) => number\"} [x] x)"
+                 "(defn ^{:ts \"(x: number) => number\"} f [x] x)"
+                 "(defn f {:ts \"(x: number) => number\"} ([x] x) ([x y] y))"]]
+      (is (str/includes? (jss! src) "/** @type {(x: number) => number} */\nvar f = ") src)))
+  (testing ":ts on a dynamic var types the value in the box"
+    (is (str/includes? (jss! "(def ^:dynamic ^{:ts \"number | null\"} *x* nil)")
+                       "/** @type {{val: number | null}} */\nvar _STAR_x_STAR_ = ({val: null})")))
+  (testing "a :ts value other than a string emits no type"
+    (is (not (str/includes? (jss! "(def ^{:ts :number} x 1)") "@type"))))
+  (testing "a typed var keeps its value"
+    (is (eq 3 (jsv! "(do (defn f {:ts \"(x: number) => number\"} ([x] x) ([x y] (+ x y))) (f 1 2))")))))
+
 (defn init []
   (t/run-tests 'squint.compiler-test
                'squint.jsx-test

@@ -948,6 +948,12 @@
   (let [munged (str (munge* name))]
     (get-in @(:ns-state env) [(current-ns env) :var-renames munged] munged)))
 
+(defn ts-type
+  "Returns the TypeScript type in the :ts metadata of x, or nil if it is not a string."
+  [x]
+  (let [t (:ts (meta x))]
+    (when (string? t) t)))
+
 (defn emit-var [[name ?doc ?expr :as expr] _skip-var? env]
   (let [expr (if (= 3 (count expr))
                ?expr ?doc)
@@ -957,11 +963,15 @@
         ;; a dynamic var (earmuffed) compiles to a mutable box {value ...} so
         ;; set!/binding can mutate it across ESM modules; references read .value.
         ;; Cherry boxes user dynvars the same way.
-        init (if (dynamic-name? name)
-               (ast/raw (when (nil? expr) "/** @type {{val: any}} */ ")
+        dynamic? (dynamic-name? name)
+        ts (ts-type name)
+        init (if dynamic?
+               (ast/raw (when (and (nil? expr) (not ts)) "/** @type {{val: any}} */ ")
                         "({val: " init "})")
                init)]
     (ast/raw
+     (when ts
+       (str "/** @type {" (if dynamic? (str "{val: " ts "}") ts) "} */\n"))
      (ast/node {:type :variable-declaration
                 :kind "var"
                 :declarations [(ast/node {:type :variable-declarator :id ident :init init})]})
@@ -1566,12 +1576,6 @@
 (defn destructured-map [_env x]
   (let [keys (:keys x)]
     (str "{" (str/join "," (map munge keys)) "}")))
-
-(defn ts-type
-  "Returns the TypeScript type in the :ts metadata of x, or nil if it is not a string."
-  [x]
-  (let [t (:ts (meta x))]
-    (when (string? t) t)))
 
 (defn emit-function [env _name sig body]
   ;; (assert (or (symbol? name) (nil? name)))
