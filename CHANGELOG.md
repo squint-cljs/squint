@@ -2,6 +2,10 @@
 
 [Squint](https://github.com/squint-cljs/squint): Light-weight ClojureScript dialect
 
+## Unreleased
+
+- [#983](https://github.com/squint-cljs/squint/issues/983): the vite plugin copies `:copy-resources` files to the output directory, also when they change
+
 ## 0.16.220
 
 - [#1127](https://github.com/squint-cljs/squint/issues/1127): add `sequence`

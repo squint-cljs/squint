@@ -1,7 +1,12 @@
 // Squint's vite plugin: the shared browser-REPL plugin (vite-common.js) with
 // squint's compiler and nREPL server. See vite-common.js for the design notes.
 
-import { compileFile, readConfig, depsPaths } from './node-api.js';
+import {
+  compileFile,
+  copyResource,
+  readConfig,
+  depsPaths,
+} from './node-api.js';
 import {
   startServer,
   handleBrowserMessage,
@@ -13,6 +18,7 @@ export default makeVitePlugin({
   name: 'squint',
   coreImport: 'squint-cljs/core.js',
   compileFile,
+  copyResource,
   readConfig,
   depsPaths,
   startServer,

@@ -28,6 +28,7 @@
 //   coreImport,           // core module specifier for the browser client,
 //                         // e.g. 'squint-cljs/core.js'; must export pr_str
 //   compileFile, readConfig, depsPaths,          // node API fns
+//   copyResource,         // optional node API fn for :copy-resources
 //   startServer, handleBrowserMessage, evalString, // nREPL server fns
 // }
 
@@ -140,6 +141,7 @@ export function makeVitePlugin(adapter) {
     name,
     coreImport,
     compileFile,
+    copyResource,
     readConfig,
     depsPaths,
     startServer,
@@ -182,6 +184,9 @@ export function makeVitePlugin(adapter) {
     // paths of ^:dev/before-load / ^:dev/after-load fns, refreshed per compile,
     // dropped when the source is deleted.
     const devHooks = new Map();
+    let copyResources = false; // is :copy-resources configured?
+    // copies made in outDir: hand-written files, served as they are
+    const copied = new Set();
 
     async function compileCljs(file) {
       const res = await compileFile({
@@ -199,11 +204,29 @@ export function makeVitePlugin(adapter) {
         // thread the shared ns-state (dev only; the build doesn't need a REPL)
         ...(isBuild ? {} : { 'ns-state': nsState }),
       });
+      copied.delete(res['out-file']); // e.g. foo.js was replaced by foo.cljs
       if (!isBuild) {
         nsState = res['ns-state']; // capture/refresh the shared atom
         devHooks.set(file, res['dev-hooks']);
       }
       return res;
+    }
+
+    function copyToOutDir(file) {
+      if (!copyResources) return;
+      // the output dir can be a source path or lie inside one, e.g. with
+      // :paths ["."]: don't copy the output into itself
+      const out = resolve(join(root, outDir));
+      const isOutput =
+        file.startsWith(out + sep) &&
+        paths.some((p) => file.startsWith(p + sep) && !p.startsWith(out + sep));
+      if (isOutput) return;
+      try {
+        const res = copyResource(root, file, out, paths);
+        if (res) copied.add(res['copied-out-file']);
+      } catch (err) {
+        logger.error(LOG + ' could not copy ' + file + ': ' + (err.message || err));
+      }
     }
 
     function isOutFile(file) {
@@ -224,13 +247,16 @@ export function makeVitePlugin(adapter) {
           continue;
         }
         for (const e of entries) {
-          if (e.isFile() && CLJS_RE.test(e.name)) {
-            const file = join(e.parentPath ?? e.path, e.name);
-            try {
-              await compileCljs(file);
-            } catch (err) {
-              logger.error(LOG + ' compile error in ' + file + ': ' + (err.message || err));
-            }
+          if (!e.isFile()) continue;
+          const file = join(e.parentPath ?? e.path, e.name);
+          if (!CLJS_RE.test(e.name)) {
+            copyToOutDir(file);
+            continue;
+          }
+          try {
+            await compileCljs(file);
+          } catch (err) {
+            logger.error(LOG + ' compile error in ' + file + ': ' + (err.message || err));
           }
         }
       }
@@ -266,6 +292,7 @@ export function makeVitePlugin(adapter) {
           cfg['nrepl-port'] ??
           1339;
         debug = options.debug ?? cfg.debug ?? false;
+        copyResources = !!(copyResource && cfg['copy-resources']);
         sourceMap =
           options.sourceMap ?? cfg['source-map'] ?? (isBuild ? !!config.build?.sourcemap : true);
         if (target !== 'browser') {
@@ -305,7 +332,7 @@ export function makeVitePlugin(adapter) {
       transform(code, id) {
         if (isBuild) return;
         const file = id.split('?')[0];
-        if (isOutFile(file)) {
+        if (isOutFile(file) && !copied.has(file)) {
           const before = hookCalls('before-load');
           const after = hookCalls('after-load');
           const noHooksHint =
@@ -368,7 +395,8 @@ if (import.meta.hot) {
 
         const onChange = async (file) => {
           const abs = resolve(file);
-          if (!CLJS_RE.test(abs) || !paths.some((p) => abs.startsWith(p + sep))) return;
+          if (!paths.some((p) => abs.startsWith(p + sep))) return;
+          if (!CLJS_RE.test(abs)) return copyToOutDir(abs);
           try {
             await compileCljs(abs);
             logger.info(LOG + ' compiled ' + abs);

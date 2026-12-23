@@ -225,6 +225,60 @@
     (fs/create-dirs (fs/parent f))
     (spit f s)))
 
+(def vite-plugin-script
+  "Drives the vite plugin's startup, build and watcher without vite."
+  "import { appendFileSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import squint from '../../vite.js';
+const command = process.argv[2];
+const plugin = squint({ nreplPort: 0 });
+plugin.configResolved({ root: process.cwd(), command, build: {} });
+if (command === 'build') {
+  await plugin.buildStart();
+} else {
+  const on = {};
+  await plugin.configureServer({
+    watcher: { add() {}, on: (event, f) => (on[event] = f) },
+    middlewares: { use() {} },
+    ws: { on() {}, send() {} },
+  });
+  appendFileSync('src/plain.js', '// changed\\n');
+  await on.change('src/plain.js');
+  const out = resolve('out/plain.js');
+  const served = plugin.transform(readFileSync(out, 'utf8'), out);
+  console.log('transformed:', served !== undefined);
+}
+process.exit(0);
+")
+
+(deftest vite-plugin-copy-resources-test
+  (doseq [[command paths] [["build" ["src"]] ["serve" ["src"]] ["build" ["."]]]]
+    (fs/delete-tree test-dir)
+    (fs/create-dirs test-dir)
+    (squint-edn {:paths paths :output-dir "out" :extension "js"
+                 :copy-resources [:js "\\.txt$"]})
+    (spit-src "src/app.cljs" "(ns app)\n(prn 1)")
+    (spit-src "src/plain.js" "export const x = 1;\n")
+    (spit-src "src/notes.txt" "notes")
+    (spit-src "src/data.json" "{}")
+    (spit-src "vite_plugin.mjs" vite-plugin-script)
+    ;; a second run must not copy the output dir into itself
+    (dotimes [_ 2]
+      (let [{:keys [exit out err]} (p/shell {:continue true :dir test-dir
+                                             :out :string :err :string}
+                                            "node" "vite_plugin.mjs" command)
+            out-dir (if (= ["."] paths) "out/src" "out")
+            exists? #(fs/exists? (fs/file test-dir %))]
+        (is (zero? exit) (str out err))
+        (is (exists? (str out-dir "/app.js")))
+        (is (exists? (str out-dir "/plain.js")))
+        (is (exists? (str out-dir "/notes.txt")))
+        (is (not (exists? (str out-dir "/data.json"))))
+        (is (not (exists? "out/out")))
+        (when (= "serve" command)
+          (is (str/includes? (slurp (fs/file test-dir "out/plain.js")) "// changed"))
+          (is (str/includes? out "transformed: false") out))))))
+
 (deftest data-readers-unqualified-var-test
   (squint-edn {:paths ["src"]})
   (spit-src "src/data_readers.cljc" "{my/tag reader}")

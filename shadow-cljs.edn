@@ -24,6 +24,7 @@
                     {compileFile squint.compiler.node/compile-file-js
                      compileString squint.compiler.node/compile-string-js
                      readConfig squint.compiler.node/read-config-js
+                     copyResource squint.compiler.node/copy-resource-js
                      depsPaths squint.compiler.node/deps-paths-js}}
     :cljs.pprint {:entries [cljs.pprint]
                   :depends-on #{:compiler}}

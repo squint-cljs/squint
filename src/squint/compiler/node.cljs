@@ -57,6 +57,15 @@
 
 (def ^:private dev-hooks utils/dev-hooks)
 
+(defn- copy-resource
+  "Copy `file` to `output-dir` if `:copy-resources` in the config file in `dir`
+  matches it. Takes `dir` rather than the option itself: its keywords would not
+  survive a clj<->js round-trip."
+  [dir file output-dir paths]
+  (utils/copy-file {:log-prefix "[squint]"}
+                   (:copy-resources (utils/read-config dir))
+                   file output-dir paths))
+
 (defn compile-file [{:keys [in-file in-str out-file extension output-dir]
                      :or {output-dir ""}
                      :as opts}]
@@ -132,6 +141,10 @@
 #_{:clj-kondo/ignore [:unused-private-var]}
 (def ^:private read-config-js
   (jsify utils/read-config))
+
+#_{:clj-kondo/ignore [:unused-private-var]}
+(def ^:private copy-resource-js
+  (jsify copy-resource))
 
 #_{:clj-kondo/ignore [:unused-private-var]}
 (def ^:private deps-paths-js

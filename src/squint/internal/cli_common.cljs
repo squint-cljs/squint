@@ -29,25 +29,6 @@
 (defn files-from-paths [paths]
   (vec (mapcat files-from-path paths)))
 
-(defn match-file [x out-path]
-  (cond (keyword? x)
-        (re-find (re-pattern (str "\\." (name x) "$")) out-path)
-        (string? x)
-        (re-find (re-pattern x) out-path)))
-
-(defn copy-file [{:keys [log-prefix]} copy-resources file output-dir paths]
-  (when copy-resources
-    (let [out-file (path/resolve output-dir (utils/adjust-file-for-paths file paths))
-          out-path (path/dirname out-file)]
-      (when (some #(match-file % out-file)
-                  copy-resources)
-        (when-not (fs/existsSync out-path)
-          (println log-prefix "Creating directory:" out-path)
-          (fs/mkdirSync out-path #js {:recursive true}))
-        (println log-prefix "Copying resource" file "to" out-path)
-        (fs/copyFileSync file out-file)
-        {:copied-out-file out-file}))))
-
 (defn print-compile-error [{:keys [log-prefix]} f err]
   ;; ex-data :file names a transitively loaded ns when it differs from the
   ;; file being compiled.
@@ -89,7 +70,7 @@
                                              (print-compile-error dialect f err)
                                              (swap! counts update :failed inc)
                                              nil))))
-                           :else (copy-file dialect copy-resources f output-dir paths))))
+                           :else (utils/copy-file dialect copy-resources f output-dir paths))))
                       (.then (fn [{:keys [out-file copied-out-file]}]
                                (cond
                                  out-file (do
@@ -184,7 +165,7 @@
                                       ;; errors; surface only an unexpected one.
                                       (.catch (fn [e]
                                                 (js/console.error e))))
-                                  (copy-file dialect copy-resources path output-dir paths)))))))))))))
+                                  (utils/copy-file dialect copy-resources path output-dir paths)))))))))))))
 
 (defn err-exit!
   "Print a standard `Error: <msg>` to stderr (matches babashka.cli) and exit 1
